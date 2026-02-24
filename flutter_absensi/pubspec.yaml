@@ -1,0 +1,39 @@
+name: flutter_absensi
+description: "A new Flutter project."
+publish_to: 'none'
+version: 1.0.0+1
+
+environment:
+  sdk: ">=3.0.0 <4.0.0"
+
+dependencies:
+  flutter:
+    sdk: flutter
+
+  mobile_scanner: ^4.0.0
+  shared_preferences: ^2.2.2
+  connectivity_plus: ^5.0.2
+  http: ^1.1.0
+  cupertino_icons: ^1.0.8
+  intl: ^0.18.1
+  qr_flutter: ^4.1.0
+  flutter_secure_storage: ^9.2.4
+  image_picker: ^1.0.7
+  cached_network_image: ^3.3.1
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^3.0.0 # Versi lints diperbarui
+
+flutter:
+  uses-material-design: true
+
+  assets:
+    - assets/logo11.png
+    - assets/michael.png
+    - assets/absen-icon.png
+    - assets/barcode.png
+    - assets/beranda.png
+    - assets/guru.png
+

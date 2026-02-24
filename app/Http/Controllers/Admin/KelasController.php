@@ -1,0 +1,340 @@
+<?php
+
+namespace App\Http\Controllers\Admin;
+
+use App\Http\Controllers\Controller;
+use App\Models\Kelas;
+use App\Models\Murid;
+use App\Models\Guru;
+use App\Models\TahunAjaran;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\Rule;
+use Maatwebsite\Excel\Facades\Excel;
+use PhpOffice\PhpSpreadsheet\Spreadsheet;
+use PhpOffice\PhpSpreadsheet\Writer\Xlsx;
+
+class KelasController extends Controller
+{
+    /**
+     * Tampilkan daftar kelas
+     */
+    public function index(Request $request)
+    {
+        $query = Kelas::with(['murid', 'waliKelasAssignments.guru', 'tahunAjaran']);
+        
+        // Search berdasarkan nama kelas
+        if ($request->filled('search')) {
+            $search = $request->search;
+            $query->where(function($q) use ($search) {
+                $q->where('nama_kelas', 'like', "%{$search}%")
+                  ->orWhere('jurusan', 'like', "%{$search}%")
+                  ->orWhere('tingkat', 'like', "%{$search}%");
+            });
+        }
+        
+        // Filter berdasarkan tingkat
+        if ($request->filled('tingkat')) {
+            $query->where('tingkat', $request->tingkat);
+        }
+        
+        // Filter berdasarkan jurusan
+        if ($request->filled('jurusan')) {
+            $query->where('jurusan', $request->jurusan);
+        }
+        
+        // Filter berdasarkan tahun ajaran
+        $currentAcademicYear = TahunAjaran::getActive();
+        if ($currentAcademicYear) {
+            $query->where('tahun_ajaran_id', $currentAcademicYear->id);
+        }
+        
+        $kelas = $query->orderBy('nama_kelas')->paginate(10);
+        
+        // Preserve query parameters for pagination
+        $kelas->appends($request->query());
+        
+        // Get available tingkat for filter dropdown
+        $tingkatList = Kelas::distinct()->pluck('tingkat')->filter()->sort();
+        
+        return view('admin.kelas.index', compact('kelas', 'tingkatList'));
+    }
+
+    /**
+     * Tampilkan detail kelas dengan daftar murid
+     */
+    public function show(Kelas $kelas)
+    {
+        // Load students in this class with pagination
+        $murid = Murid::where('kelas_id', $kelas->id)
+            ->orderBy('nama')
+            ->paginate(15);
+            
+        // Load wali kelas information using the new assignment system
+        $kelas->load(['waliKelasAssignments.user', 'tahunAjaran']);
+        
+        // Get statistics
+        $totalMurid = $kelas->murid()->count();
+        
+        return view('admin.kelas.show', compact('kelas', 'murid', 'totalMurid'));
+    }
+
+    /**
+     * Form tambah kelas
+     */
+    public function create()
+    {
+        // Ambil daftar guru (semua guru bisa jadi wali kelas)
+        $availableTeachers = Guru::orderBy('nama')->get();
+        
+        // Get active academic year
+        $currentAcademicYear = TahunAjaran::getActive();
+        
+        return view('admin.kelas.create', compact('availableTeachers', 'currentAcademicYear'));
+    }
+
+    /**
+     * Simpan kelas baru
+     */
+    public function store(Request $request)
+    {
+        $currentAcademicYear = TahunAjaran::getActive();
+        
+        $validated = $request->validate([
+            'nama_kelas' => ['required', 'string', 'max:50', 'unique:kelas,nama_kelas'],
+            'jurusan' => ['nullable', 'string', 'max:50'],
+            'tingkat' => ['required', 'in:10,11,12'],
+            'wali_kelas_id' => ['nullable', 'integer', Rule::exists('gurus', 'id')],
+        ]);
+
+        // Add tahun_ajaran_id to the validated data
+        $validated['tahun_ajaran_id'] = $currentAcademicYear ? $currentAcademicYear->id : null;
+        $validated['is_hibernated'] = false;
+
+        // Jangan simpan wali_kelas_id di tabel kelas (legacy FK ke users)
+        $waliId = $validated['wali_kelas_id'] ?? null;
+        unset($validated['wali_kelas_id']);
+
+        $kelas = Kelas::create($validated);
+
+        // If a wali kelas is selected, create the assignment
+        if (!empty($waliId) && $currentAcademicYear) {
+            try {
+                \App\Models\WaliKelasAssignment::create([
+                    'guru_id' => $waliId,
+                    'kelas_id' => $kelas->id,
+                    'tahun_ajaran_id' => $currentAcademicYear->id,
+                    'is_active' => true,
+                    'is_hibernated' => false,
+                ]);
+            } catch (\Exception $e) {
+                // Log the error but don't fail the creation
+                \Log::warning('Failed to create wali kelas assignment: ' . $e->getMessage());
+            }
+        }
+
+        return redirect()->route('admin.kelas.index')->with('success', 'Kelas berhasil dibuat');
+    }
+
+    /**
+     * Form edit kelas
+     */
+    public function edit(Kelas $kelas)
+    {
+        // Ambil daftar guru (semua guru bisa jadi wali kelas)
+        $availableTeachers = Guru::orderBy('nama')->get();
+        
+        // Get current wali kelas assignment
+        $currentWaliKelas = $kelas->getCurrentWaliKelas();
+        
+        return view('admin.kelas.edit', compact('kelas', 'availableTeachers', 'currentWaliKelas'));
+    }
+
+    /**
+     * Update kelas
+     */
+    public function update(Request $request, Kelas $kelas)
+    {
+        $validated = $request->validate([
+            'nama_kelas' => ['required', 'string', 'max:50', Rule::unique('kelas', 'nama_kelas')->ignore($kelas->id)],
+            'jurusan' => ['nullable', 'string', 'max:50'],
+            'tingkat' => ['required', 'in:10,11,12'],
+            'wali_kelas_id' => ['nullable', 'integer', Rule::exists('gurus', 'id')],
+        ]);
+
+        // Jangan set kolom wali_kelas_id pada tabel kelas (legacy)
+        $waliId = $validated['wali_kelas_id'] ?? null;
+        unset($validated['wali_kelas_id']);
+
+        $kelas->update($validated);
+
+        // Handle wali kelas assignment
+        $currentAcademicYear = TahunAjaran::getActive();
+        if ($currentAcademicYear) {
+            // Check if there's an existing assignment
+            $existingAssignment = $kelas->activeWaliKelasAssignment()
+                ->where('tahun_ajaran_id', $currentAcademicYear->id)
+                ->first();
+                
+            if (!empty($waliId)) {
+                // If there's a new wali kelas selected
+                if ($existingAssignment) {
+                    // Update existing assignment
+                    $existingAssignment->update([
+                        'guru_id' => $waliId
+                    ]);
+                } else {
+                    // Create new assignment
+                    try {
+                        \App\Models\WaliKelasAssignment::create([
+                            'guru_id' => $waliId,
+                            'kelas_id' => $kelas->id,
+                            'tahun_ajaran_id' => $currentAcademicYear->id,
+                            'is_active' => true,
+                            'is_hibernated' => false,
+                        ]);
+                    } catch (\Exception $e) {
+                        // Log the error but don't fail the update
+                        \Log::warning('Failed to create wali kelas assignment: ' . $e->getMessage());
+                    }
+                }
+            } else {
+                // If no wali kelas selected, remove existing assignment
+                if ($existingAssignment) {
+                    $existingAssignment->delete();
+                }
+            }
+        }
+
+        return redirect()->route('admin.kelas.index')->with('success', 'Kelas berhasil diperbarui');
+    }
+
+    /**
+     * Hapus kelas
+     */
+    public function destroy(Kelas $kelas)
+    {
+        // Check if there are students in this class
+        if ($kelas->murid()->count() > 0) {
+            return back()->with('error', 'Tidak dapat menghapus kelas yang masih memiliki murid.');
+        }
+
+        // Delete any wali kelas assignments for this class
+        $kelas->waliKelasAssignments()->delete();
+        
+        $kelas->delete();
+        return redirect()->route('admin.kelas.index')->with('success', 'Kelas berhasil dihapus');
+    }
+
+    /**
+     * Get students in specific class (AJAX)
+     */
+    public function getStudents(Request $request, Kelas $kelas)
+    {
+        $query = $kelas->murid();
+        
+        // Search functionality
+        if ($request->filled('search')) {
+            $search = $request->search;
+            $query->where(function($q) use ($search) {
+                $q->where('nama', 'like', "%{$search}%")
+                  ->orWhere('nis', 'like', "%{$search}%");
+            });
+        }
+        
+        $students = $query->orderBy('nama')->paginate(15);
+        
+        return response()->json([
+            'success' => true,
+            'data' => $students->items(),
+            'pagination' => [
+                'current_page' => $students->currentPage(),
+                'last_page' => $students->lastPage(),
+                'per_page' => $students->perPage(),
+                'total' => $students->total()
+            ]
+        ]);
+    }
+    
+    /**
+     * Export kelas to Excel
+     */
+    public function export(Request $request)
+    {
+        $query = Kelas::with(['murid', 'waliKelasAssignments.guru', 'tahunAjaran']);
+        
+        // Apply same filters as index
+        if ($request->filled('search')) {
+            $search = $request->search;
+            $query->where(function($q) use ($search) {
+                $q->where('nama_kelas', 'like', "%{$search}%")
+                  ->orWhere('jurusan', 'like', "%{$search}%")
+                  ->orWhere('tingkat', 'like', "%{$search}%");
+            });
+        }
+        
+        if ($request->filled('tingkat')) {
+            $query->where('tingkat', $request->tingkat);
+        }
+        
+        if ($request->filled('jurusan')) {
+            $query->where('jurusan', $request->jurusan);
+        }
+        
+        // Filter by active academic year
+        $currentAcademicYear = TahunAjaran::getActive();
+        if ($currentAcademicYear) {
+            $query->where('tahun_ajaran_id', $currentAcademicYear->id);
+        }
+        
+        $kelas = $query->orderBy('nama_kelas')->get();
+        
+        $spreadsheet = new Spreadsheet();
+        $sheet = $spreadsheet->getActiveSheet();
+        
+        // Set headers
+        $headers = ['No', 'Nama Kelas', 'Tingkat', 'Jurusan', 'Wali Kelas', 'Jumlah Murid', 'Tahun Ajaran'];
+        $sheet->fromArray($headers, null, 'A1');
+        
+        // Add data
+        $row = 2;
+        foreach ($kelas as $index => $k) {
+            // Get current wali kelas using the new system
+            $currentWaliKelas = $k->getCurrentWaliKelas();
+            
+            $sheet->setCellValue('A' . $row, $index + 1);
+            $sheet->setCellValue('B' . $row, $k->nama_kelas);
+            $sheet->setCellValue('C' . $row, $k->tingkat ?? '-');
+            $sheet->setCellValue('D' . $row, $k->jurusan ?? '-');
+            $sheet->setCellValue('E' . $row, $currentWaliKelas ? ($currentWaliKelas->nama ?? $currentWaliKelas->name) : 'Belum ditentukan');
+            $sheet->setCellValue('F' . $row, $k->murid->count());
+            $sheet->setCellValue('G' . $row, $k->tahunAjaran ? $k->tahunAjaran->nama_tahun : '-');
+            $row++;
+        }
+        
+        // Style the headers
+        $sheet->getStyle('A1:G1')->getFont()->setBold(true);
+        $sheet->getStyle('A1:G1')->getFill()
+            ->setFillType(\PhpOffice\PhpSpreadsheet\Style\Fill::FILL_SOLID)
+            ->getStartColor()->setARGB('FFE0E0E0');
+        
+        // Auto-size columns
+        foreach (range('A', 'G') as $col) {
+            $sheet->getColumnDimension($col)->setAutoSize(true);
+        }
+        
+        $writer = new Xlsx($spreadsheet);
+        
+        $filename = 'data_kelas_' . date('Y-m-d_H-i-s') . '.xlsx';
+        $tempFile = storage_path('app/temp/' . $filename);
+        
+        // Create temp directory if it doesn't exist
+        if (!file_exists(storage_path('app/temp/'))) {
+            mkdir(storage_path('app/temp/'), 0755, true);
+        }
+        
+        $writer->save($tempFile);
+        
+        return response()->download($tempFile, $filename)->deleteFileAfterSend(true);
+    }
+}
