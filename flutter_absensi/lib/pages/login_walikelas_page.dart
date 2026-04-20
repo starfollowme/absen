@@ -119,18 +119,6 @@ class _LoginWalikelasPageState extends State<LoginWalikelasPage> {
       appBar: AppBar(
         backgroundColor: Colors.transparent,
         elevation: 0,
-        actions: [
-          IconButton(
-            icon: const Icon(Icons.settings, color: Color(0xFF508eeb)),
-            onPressed: () {
-              Navigator.push(
-                context,
-                MaterialPageRoute(builder: (context) => const SettingsPage()),
-              );
-            },
-            tooltip: 'Settings',
-          ),
-        ],
       ),
       body: SafeArea(
         child: SingleChildScrollView(

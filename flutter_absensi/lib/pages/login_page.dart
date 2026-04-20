@@ -144,182 +144,231 @@ class _LoginPageState extends State<LoginPage> {
     final titleRole = _isMuridLogin ? 'Login Murid' : 'Login Guru';
 
     return Scaffold(
-      body: Container(
-        decoration: const BoxDecoration(
-          gradient: LinearGradient(
-            begin: Alignment.topCenter,
-            end: Alignment.bottomCenter,
-            colors: [Color(0xFF508eeb), Color(0xFF4080BF)],
-          ),
-        ),
-        child: SafeArea(
-          child: Center(
-            child: SingleChildScrollView(
-              padding: const EdgeInsets.all(24.0),
-              child: Card(
-                elevation: 8,
-                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-                child: Padding(
-                  padding: const EdgeInsets.all(32.0),
+      backgroundColor: const Color(0xFFF5F5F5),
+      body: SafeArea(
+        child: Center(
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.all(24.0),
+            child: Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                // Logo and Title
+                Container(
+                  width: double.infinity,
+                  padding: const EdgeInsets.all(24),
+                  decoration: BoxDecoration(
+                    color: Colors.white,
+                    borderRadius: BorderRadius.circular(20),
+                    boxShadow: [
+                      BoxShadow(
+                        color: Colors.grey.withOpacity(0.1),
+                        spreadRadius: 1,
+                        blurRadius: 10,
+                        offset: const Offset(0, 3),
+                      ),
+                    ],
+                  ),
+                  child: Column(
+                    children: [
+                      Container(
+                        width: 80,
+                        height: 80,
+                        decoration: BoxDecoration(
+                          color: const Color(0xFF508eeb).withOpacity(0.1),
+                          shape: BoxShape.circle,
+                        ),
+                        child: const Icon(Icons.school, size: 40, color: Color(0xFF508eeb)),
+                      ),
+                      const SizedBox(height: 16),
+                      const Text(
+                        'e-Absen Sebelas',
+                        style: TextStyle(
+                          fontSize: 24,
+                          fontWeight: FontWeight.bold,
+                          color: Color(0xFF508eeb),
+                        ),
+                      ),
+                      const SizedBox(height: 8),
+                      Text(
+                        titleRole,
+                        style: const TextStyle(
+                          fontSize: 16,
+                          color: Colors.grey,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 30),
+                // Form Container
+                Container(
+                  padding: const EdgeInsets.all(24),
+                  decoration: BoxDecoration(
+                    color: Colors.white,
+                    borderRadius: BorderRadius.circular(20),
+                    boxShadow: [
+                      BoxShadow(
+                        color: Colors.grey.withOpacity(0.1),
+                        spreadRadius: 1,
+                        blurRadius: 10,
+                        offset: const Offset(0, 3),
+                      ),
+                    ],
+                  ),
                   child: Form(
                     key: _formKey,
                     child: Column(
-                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
-                        Container(
-                          width: 80, height: 80,
-                          decoration: const BoxDecoration(
-                            color: Color(0xFF508eeb),
-                            shape: BoxShape.circle,
-                          ),
-                          child: const Icon(Icons.school, size: 40, color: Colors.white),
-                        ),
-                        const SizedBox(height: 16),
-                        const Text('e-Absen Sebelas',
-                            style: TextStyle(fontSize: 24, fontWeight: FontWeight.bold, color: Color(0xFF508eeb))),
-                        Text(titleRole, style: const TextStyle(fontSize: 16, color: Colors.grey)),
-                        const SizedBox(height: 32),
-
-                        if (ApiConfig.enableDebugLogs) ...[
-                          Container(
-                            width: double.infinity,
-                            padding: const EdgeInsets.all(12),
-                            decoration: BoxDecoration(
-                              color: Colors.blue[50],
-                              borderRadius: BorderRadius.circular(8),
-                              border: Border.all(color: Colors.blue[200]!),
-                            ),
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                const Text('Debug Info:', style: TextStyle(fontWeight: FontWeight.bold, color: Colors.blue)),
-                                const SizedBox(height: 4),
-                                Text('API URL: ${ApiConfig.baseUrl}'),
-                              ],
-                            ),
-                          ),
-                          const SizedBox(height: 16),
-                          SizedBox(
-                            width: double.infinity,
-                            child: ElevatedButton.icon(
-                              onPressed: _isTestingConnection ? null : _testConnection,
-                              icon: _isTestingConnection
-                                  ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2))
-                                  : const Icon(Icons.wifi),
-                              label: Text(_isTestingConnection ? 'Testing...' : 'Test API Connection'),
-                              style: ElevatedButton.styleFrom(
-                                backgroundColor: Colors.orange,
-                                foregroundColor: Colors.white,
-                                padding: const EdgeInsets.symmetric(vertical: 12),
-                              ),
-                            ),
-                          ),
-                          const SizedBox(height: 16),
-                        ],
-
                         if (_errorMessage != null) ...[
                           Container(
-                            width: double.infinity,
                             padding: const EdgeInsets.all(12),
                             decoration: BoxDecoration(
-                              color: Colors.red[50],
-                              borderRadius: BorderRadius.circular(8),
-                              border: Border.all(color: Colors.red[200]!),
+                              color: Colors.red.shade50,
+                              borderRadius: BorderRadius.circular(12),
+                              border: Border.all(color: Colors.red.shade200),
                             ),
                             child: Row(
                               children: [
-                                Icon(Icons.error_outline, color: Colors.red[700]),
+                                Icon(Icons.error_outline, color: Colors.red.shade700, size: 20),
                                 const SizedBox(width: 8),
-                                Expanded(child: Text(_errorMessage!, style: TextStyle(color: Colors.red[700]))),
+                                Expanded(
+                                  child: Text(
+                                    _errorMessage!,
+                                    style: TextStyle(color: Colors.red.shade700, fontSize: 13),
+                                  ),
+                                ),
                               ],
                             ),
                           ),
-                          const SizedBox(height: 16),
+                          const SizedBox(height: 20),
                         ],
-
+                        // ID Field
                         TextFormField(
                           controller: _nipController,
                           decoration: InputDecoration(
                             labelText: _isMuridLogin ? 'NIS' : 'NIP',
+                            hintText: _isMuridLogin ? 'Masukkan NIS Anda' : 'Masukkan NIP Anda',
                             prefixIcon: const Icon(Icons.person),
-                            border: const OutlineInputBorder(),
+                            border: OutlineInputBorder(
+                              borderRadius: BorderRadius.circular(12),
+                            ),
+                            focusedBorder: OutlineInputBorder(
+                              borderRadius: BorderRadius.circular(12),
+                              borderSide: const BorderSide(
+                                color: Color(0xFF508eeb),
+                                width: 2,
+                              ),
+                            ),
                           ),
                           keyboardType: TextInputType.number,
                           inputFormatters: [FilteringTextInputFormatter.allow(RegExp(r'[0-9]'))],
                           validator: _validateId,
                         ),
-                        const SizedBox(height: 16),
-
+                        const SizedBox(height: 20),
+                        // Password Field
                         TextFormField(
                           controller: _passwordController,
+                          obscureText: !_isPasswordVisible,
                           decoration: InputDecoration(
                             labelText: 'Password',
+                            hintText: 'Masukkan password Anda',
                             prefixIcon: const Icon(Icons.lock),
                             suffixIcon: IconButton(
-                              icon: Icon(_isPasswordVisible ? Icons.visibility : Icons.visibility_off),
+                              icon: Icon(
+                                _isPasswordVisible ? Icons.visibility : Icons.visibility_off,
+                              ),
                               onPressed: () => setState(() => _isPasswordVisible = !_isPasswordVisible),
                             ),
-                            border: const OutlineInputBorder(),
+                            border: OutlineInputBorder(
+                              borderRadius: BorderRadius.circular(12),
+                            ),
+                            focusedBorder: OutlineInputBorder(
+                              borderRadius: BorderRadius.circular(12),
+                              borderSide: const BorderSide(
+                                color: Color(0xFF508eeb),
+                                width: 2,
+                              ),
+                            ),
                           ),
-                          obscureText: !_isPasswordVisible,
                           validator: _validatePassword,
                         ),
                         const SizedBox(height: 24),
-
-                        Row(
-                          mainAxisAlignment: MainAxisAlignment.center,
-                          children: [
-                            Text(_isMuridLogin ? 'Login sebagai Murid' : 'Login sebagai Guru'),
-                            const SizedBox(width: 8),
-                            TextButton(
-                              onPressed: _isLoading ? null : _toggleMode,
-                              child: Text(_isMuridLogin ? 'Beralih ke Guru' : 'Beralih ke Murid'),
-                            ),
-                          ],
-                        ),
-                        const SizedBox(height: 16),
-
+                        // Login Button
                         SizedBox(
-                          width: double.infinity,
+                          height: 50,
                           child: ElevatedButton(
                             onPressed: _isLoading ? null : _login,
                             style: ElevatedButton.styleFrom(
                               backgroundColor: const Color(0xFF508eeb),
                               foregroundColor: Colors.white,
-                              padding: const EdgeInsets.symmetric(vertical: 16),
-                              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+                              shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(12),
+                              ),
+                              elevation: 2,
                             ),
                             child: _isLoading
-                                ? const Row(
-                                    mainAxisAlignment: MainAxisAlignment.center,
-                                    children: [
-                                      SizedBox(width: 20, height: 20,
-                                        child: CircularProgressIndicator(strokeWidth: 2, valueColor: AlwaysStoppedAnimation(Colors.white))),
-                                      SizedBox(width: 12),
-                                      Text('Logging in...'),
-                                    ],
+                                ? const SizedBox(
+                                    height: 20,
+                                    width: 20,
+                                    child: CircularProgressIndicator(
+                                      strokeWidth: 2,
+                                      valueColor: AlwaysStoppedAnimation<Color>(Colors.white),
+                                    ),
                                   )
-                                : Text(_isMuridLogin ? 'Login Murid' : 'Login Guru',
-                                    style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
+                                : Text(
+                                    _isMuridLogin ? 'Login Murid' : 'Login Guru',
+                                    style: const TextStyle(
+                                      fontSize: 16,
+                                      fontWeight: FontWeight.bold,
+                                    ),
+                                  ),
                           ),
                         ),
-                        const SizedBox(height: 8),
-
-                        TextButton(
-                          onPressed: _isLoading
-                              ? null
-                              : () => Navigator.push(
-                                    context,
-                                    MaterialPageRoute(builder: (_) => const LoginWalikelasPage()),
-                                  ),
-                          child: const Text('Login sebagai Wali Kelas',
-                              style: TextStyle(color: Color(0xFF508eeb), fontWeight: FontWeight.w600)),
+                        const SizedBox(height: 16),
+                        // Toggle Logic
+                        Row(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          children: [
+                            Text(
+                              _isMuridLogin ? 'Guru?' : 'Murid?',
+                              style: TextStyle(color: Colors.grey.shade600),
+                            ),
+                            TextButton(
+                              onPressed: _isLoading ? null : _toggleMode,
+                              style: TextButton.styleFrom(
+                                foregroundColor: const Color(0xFF508eeb),
+                              ),
+                              child: Text(
+                                _isMuridLogin ? 'Login Guru' : 'Login Murid',
+                                style: const TextStyle(fontWeight: FontWeight.bold),
+                              ),
+                            ),
+                          ],
                         ),
                       ],
                     ),
                   ),
                 ),
-              ),
+                const SizedBox(height: 24),
+                // Walikelas Text Button
+                TextButton(
+                  onPressed: _isLoading
+                      ? null
+                      : () => Navigator.push(
+                            context,
+                            MaterialPageRoute(builder: (_) => const LoginWalikelasPage()),
+                          ),
+                  child: const Text(
+                    'Login sebagai Wali Kelas',
+                    style: TextStyle(
+                      color: Color(0xFF508eeb),
+                      fontWeight: FontWeight.w600,
+                      fontSize: 15,
+                    ),
+                  ),
+                ),
+              ],
             ),
           ),
         ),

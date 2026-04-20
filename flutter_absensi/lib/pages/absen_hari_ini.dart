@@ -714,7 +714,7 @@ class _AbsenHariIniPageState extends State<AbsenHariIniPage> {
                 child: FadeInImage.assetNetwork(
                   placeholder: 'assets/absen-icon.png',
                   image:
-                      'https://ui-avatars.com/api/?name=${Uri.encodeComponent(studentName)}&background=508eeb&color=ffffff&size=72',
+                      'https://ui-avatars.com/api/?name=${Uri.encodeComponent(studentName)}&background=508eeb&color=ffffff&size=72&bold=true',
                   fit: BoxFit.cover,
                   width: 36,
                   height: 36,
@@ -765,10 +765,9 @@ class _AbsenHariIniPageState extends State<AbsenHariIniPage> {
           scale: value,
           child: Container(
             constraints: const BoxConstraints(
-              maxWidth: 60,
-              minWidth: 50,
+              minWidth: 70,
             ),
-            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 3),
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
             decoration: BoxDecoration(
               color: _getStatusColor(status),
               borderRadius: BorderRadius.circular(10),
@@ -782,11 +781,12 @@ class _AbsenHariIniPageState extends State<AbsenHariIniPage> {
             ),
             child: Center(
               child: Text(
-                _getShortStatusText(status),
+                status.toUpperCase(),
                 style: const TextStyle(
                   color: Colors.white,
                   fontSize: 10,
-                  fontWeight: FontWeight.w600,
+                  fontWeight: FontWeight.w700,
+                  letterSpacing: 0.5,
                 ),
                 textAlign: TextAlign.center,
                 overflow: TextOverflow.ellipsis,
@@ -1796,99 +1796,29 @@ class _AbsenHariIniPageState extends State<AbsenHariIniPage> {
                                                                 TextOverflow
                                                                     .ellipsis,
                                                           ),
-                                                          const SizedBox(
-                                                              height: 6),
-                                                          Row(
-                                                            children: [
-                                                              const Icon(
-                                                                  Icons
-                                                                      .access_time,
-                                                                  size: 12,
-                                                                  color: Colors
-                                                                      .grey),
-                                                              const SizedBox(
-                                                                  width: 6),
-                                                              Text(
-                                                                jamDatang,
-                                                                style:
-                                                                    const TextStyle(
-                                                                  color: Colors
-                                                                      .grey,
-                                                                  fontSize: 11,
-                                                                  fontWeight:
-                                                                      FontWeight
-                                                                          .w600,
-                                                                ),
-                                                              ),
-                                                            ],
-                                                          ),
-                                                          if (status.toLowerCase() == 'izin' || status.toLowerCase() == 'sakit') ...[
-                                                            const SizedBox(height: 4),
+                                                          if (((status.toLowerCase() == 'izin' || status.toLowerCase() == 'sakit') && _getWaktuKirim(data) != '-') || jamDatang != '-') ...[
+                                                            const SizedBox(height: 6),
                                                             Row(
                                                               children: [
-                                                                const Icon(
-                                                                  Icons.schedule,
-                                                                  size: 12,
-                                                                  color: Colors.grey,
+                                                                Icon(
+                                                                  Icons.access_time,
+                                                                  size: 14,
+                                                                  color: Colors.grey[600],
                                                                 ),
-                                                                const SizedBox(width: 6),
+                                                                const SizedBox(width: 4),
                                                                 Text(
-                                                                  _getWaktuKirim(data),
-                                                                  style: const TextStyle(
-                                                                    color: Colors.grey,
-                                                                    fontSize: 11,
-                                                                    fontWeight: FontWeight.w600,
+                                                                  (status.toLowerCase() == 'izin' || status.toLowerCase() == 'sakit') && _getWaktuKirim(data) != '-'
+                                                                      ? _getWaktuKirim(data)
+                                                                      : jamDatang,
+                                                                  style: TextStyle(
+                                                                    color: Colors.grey[600],
+                                                                    fontSize: 12,
+                                                                    fontWeight: FontWeight.w500,
                                                                   ),
                                                                 ),
                                                               ],
                                                             ),
                                                           ],
-                                                          if (buktiUrl != null &&
-                                                              buktiUrl
-                                                                  .trim()
-                                                                  .isNotEmpty &&
-                                                              (status.toLowerCase() ==
-                                                                      'izin' ||
-                                                                  status.toLowerCase() ==
-                                                                      'sakit'))
-                                                            Padding(
-                                                              padding:
-                                                                  const EdgeInsets
-                                                                      .only(
-                                                                          top:
-                                                                              6),
-                                                              child: Align(
-                                                                alignment: Alignment
-                                                                    .centerLeft,
-                                                                child:
-                                                                    TextButton.icon(
-                                                                  onPressed: () =>
-                                                                      _openBuktiFromItem(
-                                                                          data,
-                                                                          studentName),
-                                                                  icon: const Icon(
-                                                                      Icons.link,
-                                                                      size: 16,
-                                                                      color: Color(
-                                                                          0xFF508eeb)),
-                                                                  label: const Text(
-                                                                    'Lihat Bukti',
-                                                                    style: TextStyle(
-                                                                      fontSize:
-                                                                          12,
-                                                                      fontWeight:
-                                                                          FontWeight
-                                                                              .w600,
-                                                                      color: Color(
-                                                                          0xFF508eeb),
-                                                                      decoration:
-                                                                          TextDecoration
-                                                                              .underline,
-                                                                    ),
-                                                                  ),
-                                                                ),
-                                                              ),
-                                                            )
                                                         ],
                                                       ),
                                                     ),
@@ -1898,14 +1828,13 @@ class _AbsenHariIniPageState extends State<AbsenHariIniPage> {
                                                       mainAxisSize: MainAxisSize.min,
                                                       crossAxisAlignment: CrossAxisAlignment.end,
                                                       children: [
-                                                        _buildStatusWithTimeBadge(
-                                                            status, jamDatang, index),
+                                                        _buildAnimatedStatusBadge(status, index),
                                                         if (buktiUrl != null &&
                                                             buktiUrl.trim().isNotEmpty &&
                                                             (status.toLowerCase() == 'izin' ||
                                                                 status.toLowerCase() == 'sakit'))
                                                           Padding(
-                                                            padding: const EdgeInsets.only(top: 6),
+                                                            padding: const EdgeInsets.only(top: 8),
                                                             child: OutlinedButton.icon(
                                                               onPressed: () => _openBuktiFromItem(data, studentName),
                                                               icon: const Icon(Icons.image, size: 14, color: Color(0xFF508eeb)),
@@ -1918,10 +1847,13 @@ class _AbsenHariIniPageState extends State<AbsenHariIniPage> {
                                                                 ),
                                                               ),
                                                               style: OutlinedButton.styleFrom(
-                                                                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                                                                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
                                                                 side: const BorderSide(color: Color(0xFF508eeb)),
                                                                 minimumSize: const Size(0, 0),
                                                                 tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                                                                shape: RoundedRectangleBorder(
+                                                                  borderRadius: BorderRadius.circular(8),
+                                                                ),
                                                               ),
                                                             ),
                                                           ),

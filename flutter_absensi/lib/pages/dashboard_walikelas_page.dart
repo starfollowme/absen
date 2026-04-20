@@ -244,7 +244,7 @@ class _DashboardWalikelasPageState extends State<DashboardWalikelasPage> {
     setState(() => _documentsLoading = true);
 
     try {
-      final response = await ApiService().getWalikelasUploadedDocuments();
+      final response = await ApiService().getWalikelasUploadedDocuments(tanggal: _selectedDate);
       if (!mounted) return;
       if (response['success'] == true) {
         final data = response['data'];
@@ -698,6 +698,7 @@ class _DashboardWalikelasPageState extends State<DashboardWalikelasPage> {
         _selectedDate = DateFormat('yyyy-MM-dd').format(date);
       });
       _fetchDailyAttendance();
+      _fetchDocuments();
     }
   }
 
@@ -1416,25 +1417,6 @@ class _DashboardWalikelasPageState extends State<DashboardWalikelasPage> {
       appBar: AppBar(
         title: Text(_selectedIndex == 0 ? 'Dashboard Wali Kelas' : 'Profil'),
         backgroundColor: const Color(0xFF508eeb),
-        actions: [
-          IconButton(
-            icon: const Icon(Icons.settings),
-            onPressed: () {
-              Navigator.push(
-                context,
-                MaterialPageRoute(builder: (context) => const SettingsPage()),
-              ).then((_) {
-                _fetchInitialData();
-              });
-            },
-            tooltip: 'Settings',
-          ),
-          IconButton(
-            icon: const Icon(Icons.refresh),
-            onPressed: _fetchInitialData,
-            tooltip: 'Refresh Data',
-          ),
-        ],
       ),
       floatingActionButton: _selectedIndex == 0 ? FloatingActionButton(
         onPressed: () {
@@ -1453,25 +1435,28 @@ class _DashboardWalikelasPageState extends State<DashboardWalikelasPage> {
               index: _selectedIndex,
               children: _pages,
             ),
-      bottomNavigationBar: BottomNavigationBar(
-        items: const <BottomNavigationBarItem>[
-          BottomNavigationBarItem(
-            icon: Icon(Icons.home),
-            label: 'Beranda',
-          ),
-          BottomNavigationBarItem(
-            icon: Icon(Icons.person),
-            label: 'Profil',
-          ),
-        ],
-        currentIndex: _selectedIndex,
-        selectedItemColor: const Color(0xFF508eeb),
-        unselectedItemColor: Colors.grey,
-        onTap: (index) {
+      bottomNavigationBar: NavigationBar(
+        selectedIndex: _selectedIndex,
+        onDestinationSelected: (index) {
           setState(() {
             _selectedIndex = index;
           });
         },
+        indicatorColor: const Color(0xFF508eeb).withOpacity(0.2),
+        backgroundColor: Colors.white,
+        elevation: 10,
+        destinations: const [
+          NavigationDestination(
+            icon: Icon(Icons.home_outlined),
+            selectedIcon: Icon(Icons.home, color: Color(0xFF508eeb)),
+            label: 'Beranda',
+          ),
+          NavigationDestination(
+            icon: Icon(Icons.person_outline),
+            selectedIcon: Icon(Icons.person, color: Color(0xFF508eeb)),
+            label: 'Profil',
+          ),
+        ],
       ),
     );
   }

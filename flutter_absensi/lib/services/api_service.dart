@@ -639,8 +639,10 @@ class ApiService {
     return await _get('/walikelas/attendance/history', queryParams: params);
   }
 
-  Future<Map<String, dynamic>> getWalikelasUploadedDocuments() async {
-    return await _get('/walikelas/documents');
+  Future<Map<String, dynamic>> getWalikelasUploadedDocuments({String? tanggal}) async {
+    final Map<String, String> queryParams = {};
+    if (tanggal != null) queryParams['tanggal'] = tanggal;
+    return await _get('/walikelas/documents', queryParams: queryParams.isNotEmpty ? queryParams : null);
   }
 
   Future<Map<String, dynamic>> getWalikelasMonthlyStats(

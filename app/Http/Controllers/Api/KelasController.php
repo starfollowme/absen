@@ -35,40 +35,7 @@ class KelasController extends Controller
             }
 
             // Return sample data if no classes found
-            if ($kelas->isEmpty()) {
-                $sampleKelas = [
-                    [
-                        'id' => 1,
-                        'nama_kelas' => 'X IPA 1',
-                        'jurusan' => 'IPA',
-                        'tingkat' => 'X',
-                    ],
-                    [
-                        'id' => 2,
-                        'nama_kelas' => 'X IPA 2',
-                        'jurusan' => 'IPA',
-                        'tingkat' => 'X',
-                    ],
-                    [
-                        'id' => 3,
-                        'nama_kelas' => 'XI IPA 1',
-                        'jurusan' => 'IPA',
-                        'tingkat' => 'XI',
-                    ],
-                    [
-                        'id' => 4,
-                        'nama_kelas' => 'XII RPL 1',
-                        'jurusan' => 'RPL',
-                        'tingkat' => 'XII',
-                    ],
-                ];
 
-                return response()->json([
-                    'success' => true,
-                    'data' => $sampleKelas,
-                    'message' => 'Data kelas berhasil diambil'
-                ]);
-            }
 
             // Return a collection of KelasResource
             return response()->json([
