@@ -1,123 +1,223 @@
-<!DOCTYPE html>
-<html lang="id">
-<head>
-  <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Dashboard Murid</title>
-  <link rel="stylesheet" href="/globals.css" />
-  <link rel="stylesheet" href="/style.css" />
-</head>
-<body>
-  <div class="container" style="max-width:412px;margin:auto;background:#fff;min-height:100vh;box-shadow:0 0 8px #eee;">
-    <!-- Top Bar -->
-    <div style="background:#508eeb;padding:12px 16px;display:flex;align-items:center;justify-content:space-between;">
-      <div style="display:flex;align-items:center;gap:8px;">
-        <button style="background:none;border:none;padding:0;margin-right:8px;"><img src="/img/logo11.png" alt="Menu" style="width:28px;height:28px;"></button>
-        <span style="color:#fff;font-weight:600;font-size:18px;">e-Absen Sebelas</span>
-      </div>
-      <img src="/img/logo11.png" alt="Logo" style="width:40px;height:40px;border-radius:8px;box-shadow:0 2px 8px #0002;">
+@extends('layout.murid')
+
+@section('title', 'Dashboard Murid')
+
+@push('styles')
+<style>
+    .ea-student-card {
+        background: linear-gradient(135deg, #0F172A 0%, #1E3A8A 100%);
+        color: #FFFFFF;
+        border-radius: 16px;
+        padding: 24px;
+        box-shadow: var(--ea-shadow-md);
+    }
+
+    .ea-student-avatar {
+        width: 76px;
+        height: 76px;
+        border-radius: 16px;
+        object-fit: cover;
+        border: 2px solid rgba(255, 255, 255, 0.25);
+        background: rgba(255, 255, 255, 0.14);
+        flex-shrink: 0;
+    }
+
+    .ea-student-avatar-fallback {
+        width: 76px;
+        height: 76px;
+        border-radius: 16px;
+        border: 2px solid rgba(255, 255, 255, 0.25);
+        background: rgba(255, 255, 255, 0.14);
+        color: #FFFFFF;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        font-size: 1.75rem;
+        font-weight: 700;
+        flex-shrink: 0;
+    }
+</style>
+@endpush
+
+@section('content')
+    @php
+        $murid = Auth::guard('murid')->user() ?? Auth::user();
+        $muridName = $murid?->nama ?? $murid?->name ?? 'Siswa';
+        $muridInitials = strtoupper(mb_substr($muridName, 0, 2));
+
+        $statusKey = strtolower($currentStatus ?? 'belum_absen');
+        $statusMeta = match($statusKey) {
+            'hadir' => ['label' => 'Hadir', 'bg' => 'success', 'icon' => 'check-circle', 'note' => 'Kehadiran Anda hari ini sudah tercatat.'],
+            'terlambat' => ['label' => 'Terlambat', 'bg' => 'warning', 'icon' => 'clock', 'note' => 'Anda tercatat hadir terlambat hari ini.'],
+            'sakit' => ['label' => 'Sakit', 'bg' => 'info', 'icon' => 'notes-medical', 'note' => 'Status sakit hari ini sudah tercatat.'],
+            'izin' => ['label' => 'Izin', 'bg' => 'primary', 'icon' => 'envelope-open-text', 'note' => 'Status izin hari ini sudah tercatat.'],
+            'alpha' => ['label' => 'Alpha', 'bg' => 'danger', 'icon' => 'times-circle', 'note' => 'Anda tercatat tidak hadir hari ini.'],
+            default => ['label' => 'Belum Absen', 'bg' => 'secondary', 'icon' => 'hourglass-half', 'note' => 'Silakan lakukan absensi atau upload bukti kehadiran melalui aplikasi mobile.'],
+        };
+    @endphp
+
+    <div class="ea-page-header">
+        <div>
+            <h2 class="ea-page-title">Selamat Datang, {{ $muridName }}</h2>
+            <p class="ea-page-subtitle mb-0">{{ \Carbon\Carbon::now('Asia/Jakarta')->isoFormat('dddd, D MMMM Y') }}</p>
+        </div>
+        <a href="{{ route('murid.attendance.index') }}" class="btn btn-outline-primary">
+            <i class="fas fa-history me-1" aria-hidden="true"></i> Lihat Semua Riwayat
+        </a>
     </div>
 
-    <!-- Main Content -->
-    <div style="padding:16px;">
-      <h2 style="font-size:22px;font-weight:600;color:#222;margin-bottom:12px;">Selamat Datang !</h2>
-      <div style="display:flex;gap:16px;align-items:center;justify-content:center;margin-bottom:16px;">
-        <div style="background:#e3f0ff;border-radius:16px;padding:0 0 0 12px;box-shadow:0 2px 8px #0001;display:flex;align-items:center;justify-content:center;width:90px;height:120px;margin-right:-24px;z-index:1;">
-          <img src="/img/foto-murid.png" alt="Foto Murid" style="width:60px;height:60px;border-radius:50%;object-fit:cover;box-shadow:0 2px 8px #0001;">
-        </div>
-        <div style="background:#f5f7fa;border-radius:12px;padding:12px 18px;box-shadow:0 2px 8px #0001;min-width:220px;max-width:240px;position:relative;z-index:2;">
-          <div style="display:flex;align-items:center;gap:8px;margin-bottom:4px;">
-            <img src="/img/logo-sekolah.png" alt="Logo" style="width:28px;height:28px;">
-            <div>
-              <div style="font-size:10px;color:#222;font-weight:600;">PEMERINTAH PROVINSI JAWA BARAT</div>
-              <div style="font-size:13px;color:#222;font-weight:700;">SMK NEGERI 11 BANDUNG</div>
-              <div style="font-size:8px;color:#444;">Bisnis Manajemen - Teknologi Informasi - Seni dan Ekonomi Kreatif</div>
+    {{-- Kartu Identitas Siswa --}}
+    <div class="ea-student-card mb-4">
+        <div class="row align-items-center g-3">
+            <div class="col-md-8">
+                <div class="d-flex align-items-center gap-3">
+                    @if(!empty($murid?->gambar))
+                        <img src="{{ Storage::url($murid->gambar) }}" alt="Foto {{ $muridName }}" class="ea-student-avatar">
+                    @else
+                        <div class="ea-student-avatar-fallback">{{ $muridInitials }}</div>
+                    @endif
+                    <div class="min-w-0">
+                        <div class="small text-uppercase fw-semibold mb-1" style="color: #93C5FD; letter-spacing: 0.05em;">
+                            SMK Negeri 11 Bandung
+                        </div>
+                        <h3 class="h5 fw-bold mb-1 text-white text-truncate">{{ $muridName }}</h3>
+                        <div class="d-flex flex-wrap gap-3 small" style="color: #CBD5E1;">
+                            <span class="ea-tabular"><i class="fas fa-id-card me-1" aria-hidden="true"></i>NIS: {{ $murid?->nis ?? '-' }}</span>
+                            <span><i class="fas fa-school me-1" aria-hidden="true"></i>{{ $murid?->kelas?->nama_kelas ?? 'Belum ada kelas' }}</span>
+                            @if(!empty($murid?->jenis_kelamin))
+                                <span><i class="fas fa-user me-1" aria-hidden="true"></i>{{ $murid->jenis_kelamin }}</span>
+                            @endif
+                        </div>
+                    </div>
+                </div>
             </div>
-          </div>
-          <hr style="margin:6px 0;">
-          <div style="font-size:12px;font-weight:700;margin-bottom:6px;">{{ Auth::user()->nama }}</div>
-          <div style="display:grid;grid-template-columns:110px 1fr;gap:2px 8px;font-size:10px;">
-            <div>NIS/NISN</div><div>: {{ Auth::user()->nis }}</div>
-            <div>Kelas</div><div>: {{ Auth::user()->kelas->nama_kelas ?? 'Tidak ada kelas' }}</div>
-            <div>Jenis Kelamin</div><div>: {{ Auth::user()->jenis_kelamin ?? '-' }}</div>
-          </div>
-        </div>
-      </div>
-      <!-- Status Absen Section -->
-      <div style="width:100%;display:flex;justify-content:center;margin-bottom:16px;">
-        @php
-          // Default sebelum siswa melakukan absen: dianggap Alpha
-          $statusText = 'Alpha';
-          $statusColor = '#f44336'; // Red
 
-          switch(strtolower($currentStatus ?? 'alpha')) {
-            case 'hadir':
-              $statusText = 'Hadir';
-              $statusColor = '#4caf50'; // Green
-              break;
-            case 'sakit':
-              $statusText = 'Sakit';
-              $statusColor = '#ff9800'; // Orange
-              break;
-            case 'izin':
-              $statusText = 'Izin';
-              $statusColor = '#2196f3'; // Blue
-              break;
-            case 'terlambat':
-              $statusText = 'Terlambat';
-              $statusColor = '#ff9800'; // Orange
-              break;
-            case 'alpha':
-              $statusText = 'Alpha';
-              $statusColor = '#f44336'; // Red
-              break;
-          }
-        @endphp
-        <div style="background:{{ $statusColor }};color:#fff;font-weight:600;font-size:18px;padding:10px 0;border-radius:8px;width:100%;max-width:320px;box-shadow:0 2px 8px #0002;text-align:center;">
-          Status: {{ $statusText }}
+            <div class="col-md-4 text-md-end">
+                <div class="d-inline-block text-start text-md-end p-3 rounded-3" style="background: rgba(255,255,255,0.1); border: 1px solid rgba(255,255,255,0.16);">
+                    <div class="small mb-1" style="color: #CBD5E1;">Status Hari Ini</div>
+                    <div class="d-inline-flex align-items-center gap-2 fw-bold fs-5 text-white">
+                        <i class="fas fa-{{ $statusMeta['icon'] }}" aria-hidden="true"></i>
+                        <span>{{ $statusMeta['label'] }}</span>
+                    </div>
+                </div>
+            </div>
         </div>
-      </div>
-      <div style="text-align:center;color:#222;margin-bottom:12px;">Silakan upload bukti kehadiran melalui aplikasi mobile!</div>
-      <div style="font-size:18px;font-weight:600;color:#222;margin-bottom:12px;">Rekap Bulan</div>
-      <div style="display:grid;grid-template-columns:repeat(4,1fr);gap:10px;">
-        <div style="background:#e3f0ff;border-radius:12px;padding:12px 0;text-align:center;box-shadow:0 2px 8px #0001;">
-          <img src="/img/hadir.svg" alt="Hadir" style="width:32px;height:32px;margin-bottom:4px;">
-          <div style="font-size:13px;font-weight:600;color:#222;">Hadir</div>
-          <div style="font-size:20px;font-weight:700;color:#508eeb;">{{ $absensiHadir }}</div>
-          <div style="font-size:13px;color:#222;">Hari</div>
-        </div>
-        <div style="background:#e3f0ff;border-radius:12px;padding:12px 0;text-align:center;box-shadow:0 2px 8px #0001;">
-          <img src="/img/izin.svg" alt="Izin" style="width:32px;height:32px;margin-bottom:4px;">
-          <div style="font-size:13px;font-weight:600;color:#222;">Izin</div>
-          <div style="font-size:20px;font-weight:700;color:#508eeb;">{{ $absensiIzin }}</div>
-          <div style="font-size:13px;color:#222;">Hari</div>
-        </div>
-        <div style="background:#e3f0ff;border-radius:12px;padding:12px 0;text-align:center;box-shadow:0 2px 8px #0001;">
-          <img src="/img/sakit.svg" alt="Sakit" style="width:32px;height:32px;margin-bottom:4px;">
-          <div style="font-size:13px;font-weight:600;color:#222;">Sakit</div>
-          <div style="font-size:20px;font-weight:700;color:#508eeb;">{{ $absensiSakit }}</div>
-          <div style="font-size:13px;color:#222;">Hari</div>
-        </div>
-        <div style="background:#e3f0ff;border-radius:12px;padding:12px 0;text-align:center;box-shadow:0 2px 8px #0001;">
-          <img src="/img/alpa.svg" alt="Alpa" style="width:32px;height:32px;margin-bottom:4px;">
-          <div style="font-size:13px;font-weight:600;color:#222;">Alpa</div>
-          <div style="font-size:20px;font-weight:700;color:#508eeb;">{{ $absensiAlpha > 0 ? $absensiAlpha : '-' }}</div>
-          <div style="font-size:13px;color:#222;">Hari</div>
-        </div>
-      </div>
     </div>
 
-    <!-- Bottom Navigation -->
-    <div style="background:#fff;border-top:1px solid #f0f2f5;padding:10px 0;display:flex;justify-content:space-around;align-items:center;position:sticky;bottom:0;">
-      <div style="text-align:center;color:#508eeb;font-size:12px;">
-        <img src="/img/home.svg" alt="Home" style="width:24px;height:24px;">
-        <div>Beranda</div>
-      </div>
-      <div style="text-align:center;color:#61788a;font-size:12px;">
-        <img src="/img/profile.svg" alt="Profil" style="width:24px;height:24px;">
-        <div>Profil</div>
-      </div>
+    {{-- Banner Status Hari Ini --}}
+    <div class="alert alert-{{ $statusMeta['bg'] }} d-flex align-items-center gap-3 mb-4" role="status">
+        <i class="fas fa-{{ $statusMeta['icon'] }} fs-5" aria-hidden="true"></i>
+        <div>
+            <div class="fw-semibold">Status Kehadiran Hari Ini: {{ $statusMeta['label'] }}</div>
+            <div class="small">{{ $statusMeta['note'] }}</div>
+        </div>
     </div>
-  </div>
-</body>
-</html>
+
+    {{-- Ringkasan Kehadiran --}}
+    <div class="row g-3 mb-4">
+        <div class="col-6 col-md-3">
+            <div class="ea-stat-card d-flex align-items-center gap-3">
+                <div class="ea-stat-icon bg-success-subtle text-success">
+                    <i class="fas fa-user-check" aria-hidden="true"></i>
+                </div>
+                <div>
+                    <div class="ea-stat-label">Hadir</div>
+                    <div class="ea-stat-value">{{ $absensiHadir }}</div>
+                </div>
+            </div>
+        </div>
+        <div class="col-6 col-md-3">
+            <div class="ea-stat-card d-flex align-items-center gap-3">
+                <div class="ea-stat-icon bg-primary-subtle text-primary">
+                    <i class="fas fa-envelope-open-text" aria-hidden="true"></i>
+                </div>
+                <div>
+                    <div class="ea-stat-label">Izin</div>
+                    <div class="ea-stat-value">{{ $absensiIzin }}</div>
+                </div>
+            </div>
+        </div>
+        <div class="col-6 col-md-3">
+            <div class="ea-stat-card d-flex align-items-center gap-3">
+                <div class="ea-stat-icon bg-info-subtle text-info">
+                    <i class="fas fa-notes-medical" aria-hidden="true"></i>
+                </div>
+                <div>
+                    <div class="ea-stat-label">Sakit</div>
+                    <div class="ea-stat-value">{{ $absensiSakit }}</div>
+                </div>
+            </div>
+        </div>
+        <div class="col-6 col-md-3">
+            <div class="ea-stat-card d-flex align-items-center gap-3">
+                <div class="ea-stat-icon bg-danger-subtle text-danger">
+                    <i class="fas fa-user-times" aria-hidden="true"></i>
+                </div>
+                <div>
+                    <div class="ea-stat-label">Alpha</div>
+                    <div class="ea-stat-value">{{ $absensiAlpha }}</div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    {{-- Riwayat Absensi Terbaru --}}
+    <div class="card">
+        <div class="card-header d-flex justify-content-between align-items-center">
+            <h3 class="h6 mb-0 fw-bold">Riwayat Absensi Terbaru</h3>
+            <span class="badge bg-secondary-subtle text-secondary-emphasis ea-tabular-num">Total {{ $totalAbsensi }} catatan</span>
+        </div>
+        <div class="card-body p-0">
+            <div class="table-responsive">
+                <table class="table table-hover align-middle mb-0">
+                    <thead>
+                        <tr>
+                            <th>Tanggal</th>
+                            <th>Kelas</th>
+                            <th>Status</th>
+                            <th>Waktu</th>
+                            <th>Keterangan</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @forelse($recentAbsensi as $item)
+                            <tr>
+                                <td class="ea-tabular">
+                                    {{ \Carbon\Carbon::parse($item->tanggal ?? $item->created_at)->setTimezone('Asia/Jakarta')->isoFormat('ddd, D MMM Y') }}
+                                </td>
+                                <td>{{ $item->kelas?->nama_kelas ?? $murid?->kelas?->nama_kelas ?? '-' }}</td>
+                                <td>
+                                    @php
+                                        $badgeClass = match(strtolower($item->status)) {
+                                            'hadir' => 'bg-success-subtle text-success-emphasis',
+                                            'terlambat' => 'bg-warning-subtle text-warning-emphasis',
+                                            'sakit' => 'bg-info-subtle text-info-emphasis',
+                                            'izin' => 'bg-primary-subtle text-primary-emphasis',
+                                            default => 'bg-danger-subtle text-danger-emphasis',
+                                        };
+                                    @endphp
+                                    <span class="badge {{ $badgeClass }}">{{ ucfirst($item->status) }}</span>
+                                </td>
+                                <td class="ea-tabular text-muted">
+                                    @php $waktu = $item->waktu_absen ?? $item->jam_datang; @endphp
+                                    {{ $waktu ? \Carbon\Carbon::parse($waktu)->setTimezone('Asia/Jakarta')->format('H:i') . ' WIB' : '-' }}
+                                </td>
+                                <td class="text-muted">{{ $item->keterangan ?: '-' }}</td>
+                            </tr>
+                        @empty
+                            <tr>
+                                <td colspan="5">
+                                    <div class="ea-empty-state">
+                                        <div class="ea-empty-state-icon"><i class="fas fa-calendar-check" aria-hidden="true"></i></div>
+                                        <div class="fw-semibold text-dark mb-1">Belum ada riwayat absensi</div>
+                                        <p class="small mb-0">Catatan kehadiran Anda akan muncul di sini setelah melakukan absen.</p>
+                                    </div>
+                                </td>
+                            </tr>
+                        @endforelse
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+@endsection
