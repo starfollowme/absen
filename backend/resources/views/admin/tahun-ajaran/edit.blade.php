@@ -3,67 +3,66 @@
 @section('title', 'Edit Tahun Ajaran')
 
 @section('content')
-<div class="container-fluid">
-    <div class="row">
-        <div class="col-12">
+<div class="container-fluid px-0">
+    <div class="ea-page-header">
+        <div>
+            <h2 class="ea-page-title">Edit Tahun Ajaran</h2>
+            <p class="ea-page-subtitle">Perbarui informasi periode {{ $tahunAjaran->nama_tahun }}</p>
+        </div>
+        <a href="{{ route('admin.tahun-ajaran.index') }}" class="btn btn-outline-secondary">
+            <i class="fas fa-arrow-left me-1" aria-hidden="true"></i> Kembali
+        </a>
+    </div>
+
+    <div class="row justify-content-center">
+        <div class="col-lg-8">
             <div class="card">
                 <div class="card-header">
-                    <h3 class="card-title">Edit Tahun Ajaran</h3>
-                    <div class="card-tools">
-                        <a href="{{ route('admin.tahun-ajaran.index') }}" class="btn btn-default btn-sm">
-                            <i class="fas fa-arrow-left"></i> Kembali
-                        </a>
-                    </div>
+                    <h3 class="h6 mb-0 fw-bold">Form Edit Tahun Ajaran</h3>
                 </div>
                 <div class="card-body">
-                    @if($errors->any())
-                    <div class="alert alert-danger alert-dismissible">
-                        <button type="button" class="close" data-dismiss="alert" aria-hidden="true">×</button>
-                        <h5><i class="icon fas fa-ban"></i> Error!</h5>
-                        <ul>
-                            @foreach($errors->all() as $error)
-                            <li>{{ $error }}</li>
-                            @endforeach
-                        </ul>
-                    </div>
-                    @endif
+                    @include('partials.alerts')
 
                     <form action="{{ route('admin.tahun-ajaran.update', $tahunAjaran->id) }}" method="POST">
                         @csrf
                         @method('PUT')
-                        <div class="form-group">
-                            <label for="tahun_mulai">Tahun Mulai <span class="text-danger">*</span></label>
-                            <input type="number" name="tahun_mulai" id="tahun_mulai" class="form-control @error('tahun_mulai') is-invalid @enderror" value="{{ old('tahun_mulai', $tahunAjaran->tahun_mulai) }}" required min="2000" max="2100" {{ $tahunAjaran->is_active ? 'readonly' : '' }}>
-                            @error('tahun_mulai')
-                            <div class="invalid-feedback">{{ $message }}</div>
-                            @enderror
-                            @if($tahunAjaran->is_active)
-                            <small class="form-text text-muted">Tahun mulai tidak dapat diubah untuk tahun ajaran yang aktif</small>
-                            @endif
+                        <div class="row g-3 mb-3">
+                            <div class="col-md-6">
+                                <label for="tahun_mulai" class="form-label">Tahun Mulai <span class="text-danger">*</span></label>
+                                <input type="number" name="tahun_mulai" id="tahun_mulai" class="form-control ea-tabular @error('tahun_mulai') is-invalid @enderror" value="{{ old('tahun_mulai', $tahunAjaran->tahun_mulai) }}" required min="2000" max="2100" {{ $tahunAjaran->is_active ? 'readonly' : '' }}>
+                                @error('tahun_mulai')
+                                    <div class="invalid-feedback">{{ $message }}</div>
+                                @enderror
+                                @if($tahunAjaran->is_active)
+                                    <div class="form-text">Tahun mulai dikunci untuk tahun ajaran yang sedang aktif.</div>
+                                @endif
+                            </div>
+
+                            <div class="col-md-6">
+                                <label for="tahun_selesai" class="form-label">Tahun Selesai <span class="text-danger">*</span></label>
+                                <input type="number" name="tahun_selesai" id="tahun_selesai" class="form-control ea-tabular @error('tahun_selesai') is-invalid @enderror" value="{{ old('tahun_selesai', $tahunAjaran->tahun_selesai) }}" required min="2000" max="2100" {{ $tahunAjaran->is_active ? 'readonly' : '' }}>
+                                @error('tahun_selesai')
+                                    <div class="invalid-feedback">{{ $message }}</div>
+                                @enderror
+                                @if($tahunAjaran->is_active)
+                                    <div class="form-text">Tahun selesai dikunci untuk tahun ajaran yang sedang aktif.</div>
+                                @endif
+                            </div>
                         </div>
 
-                        <div class="form-group">
-                            <label for="tahun_selesai">Tahun Selesai <span class="text-danger">*</span></label>
-                            <input type="number" name="tahun_selesai" id="tahun_selesai" class="form-control @error('tahun_selesai') is-invalid @enderror" value="{{ old('tahun_selesai', $tahunAjaran->tahun_selesai) }}" required min="2000" max="2100" {{ $tahunAjaran->is_active ? 'readonly' : '' }}>
-                            @error('tahun_selesai')
-                            <div class="invalid-feedback">{{ $message }}</div>
-                            @enderror
-                            @if($tahunAjaran->is_active)
-                            <small class="form-text text-muted">Tahun selesai tidak dapat diubah untuk tahun ajaran yang aktif</small>
-                            @endif
-                        </div>
-
-                        <div class="form-group">
-                            <label for="deskripsi">Deskripsi</label>
+                        <div class="mb-4">
+                            <label for="deskripsi" class="form-label">Deskripsi</label>
                             <textarea name="deskripsi" id="deskripsi" class="form-control @error('deskripsi') is-invalid @enderror" rows="3">{{ old('deskripsi', $tahunAjaran->deskripsi) }}</textarea>
                             @error('deskripsi')
-                            <div class="invalid-feedback">{{ $message }}</div>
+                                <div class="invalid-feedback">{{ $message }}</div>
                             @enderror
                         </div>
 
-                        <div class="form-group">
-                            <button type="submit" class="btn btn-primary">Simpan Perubahan</button>
-                            <a href="{{ route('admin.tahun-ajaran.index') }}" class="btn btn-default">Batal</a>
+                        <div class="d-flex justify-content-end gap-2">
+                            <a href="{{ route('admin.tahun-ajaran.index') }}" class="btn btn-outline-secondary">Batal</a>
+                            <button type="submit" class="btn btn-primary">
+                                <i class="fas fa-save me-1" aria-hidden="true"></i> Simpan Perubahan
+                            </button>
                         </div>
                     </form>
                 </div>
