@@ -54,7 +54,7 @@ return new class extends Migration
                 $table->index(['tahun_ajaran_id', 'status'], 'absensi_tahun_status_index');
             }
             
-            if (!$this->indexExists('absensi', 'absensi_user_date_index')) {
+            if (Schema::hasColumn('absensi', 'user_id') && !$this->indexExists('absensi', 'absensi_user_date_index')) {
                 $table->index(['user_id', 'tanggal'], 'absensi_user_date_index');
             }
         });
@@ -105,22 +105,16 @@ return new class extends Migration
      */
     private function indexExists(string $table, string $index): bool
     {
-        try {
-            $connection = Schema::getConnection();
-            $schemaManager = $connection->getDoctrineSchemaManager();
-            $indexes = $schemaManager->listTableIndexes($table);
-            
-            return isset($indexes[$index]);
-        } catch (\Exception $e) {
-            // Fallback to query-based check
-            $database = $connection->getDatabaseName();
-            $result = DB::select(
-                "SELECT COUNT(*) as count FROM information_schema.statistics 
-                 WHERE table_schema = ? AND table_name = ? AND index_name = ?",
-                [$database, $table, $index]
-            );
-            
-            return $result[0]->count > 0;
-        }
+        $connection = Schema::getConnection();
+        $database = $connection->getDatabaseName();
+        $tableName = $connection->getTablePrefix() . $table;
+
+        $result = DB::select(
+            'SELECT COUNT(*) as count FROM information_schema.statistics
+             WHERE table_schema = ? AND table_name = ? AND index_name = ?',
+            [$database, $tableName, $index]
+        );
+
+        return ((int) ($result[0]->count ?? 0)) > 0;
     }
 };

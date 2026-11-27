@@ -13,10 +13,18 @@ return new class extends Migration
     {
         Schema::table('murid', function (Blueprint $table) {
             // Add authentication fields
-            $table->string('password')->after('nama');
-            $table->string('no_telp', 15)->nullable()->after('gambar');
-            $table->text('alamat')->nullable()->after('no_telp');
-            $table->rememberToken()->after('alamat');
+            if (!Schema::hasColumn('murid', 'password')) {
+                $table->string('password')->nullable()->after('nama');
+            }
+            if (!Schema::hasColumn('murid', 'no_telp')) {
+                $table->string('no_telp', 15)->nullable()->after('gambar');
+            }
+            if (!Schema::hasColumn('murid', 'alamat')) {
+                $table->text('alamat')->nullable()->after('no_telp');
+            }
+            if (!Schema::hasColumn('murid', 'remember_token')) {
+                $table->rememberToken()->after('alamat');
+            }
             
             // Add tahun_ajaran_id if not exists
             if (!Schema::hasColumn('murid', 'tahun_ajaran_id')) {
@@ -37,7 +45,14 @@ return new class extends Migration
     public function down(): void
     {
         Schema::table('murid', function (Blueprint $table) {
-            $table->dropColumn(['password', 'no_telp', 'alamat', 'remember_token']);
+            $columnsToDrop = array_values(array_filter(
+                ['password', 'no_telp', 'alamat', 'remember_token'],
+                fn (string $column) => Schema::hasColumn('murid', $column)
+            ));
+
+            if ($columnsToDrop !== []) {
+                $table->dropColumn($columnsToDrop);
+            }
             
             if (Schema::hasColumn('murid', 'tahun_ajaran_id')) {
                 $table->dropForeign(['tahun_ajaran_id']);
