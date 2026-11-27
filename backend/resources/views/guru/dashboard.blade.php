@@ -1,135 +1,139 @@
-{{-- PERBAIKAN: Menggunakan layouts.guru --}}
 @extends('layout.guru')
 
 @section('title', 'Dashboard Guru')
 
 @push('styles')
 <style>
-    .profile-card {
-        background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
-        color: white;
-        border-radius: 1rem;
-        padding: 1.5rem;
-        display: flex;
-        align-items: center;
-        gap: 1rem;
-        box-shadow: 0 8px 25px rgba(0,0,0,0.1);
+    .ea-hero-banner {
+        background: linear-gradient(135deg, #0F172A 0%, #1E3A8A 100%);
+        color: #FFFFFF;
+        border-radius: 16px;
+        padding: 24px;
+        box-shadow: var(--ea-shadow-md);
     }
-    .profile-pic {
-        width: 60px;
-        height: 60px;
-        border-radius: 50%;
-        background-color: rgba(255,255,255,0.3);
-        display: flex;
+
+    .ea-hero-avatar {
+        width: 58px;
+        height: 58px;
+        border-radius: 14px;
+        background: rgba(255, 255, 255, 0.14);
+        border: 1px solid rgba(255, 255, 255, 0.2);
+        display: inline-flex;
         align-items: center;
         justify-content: center;
-        font-size: 1.8rem;
-    }
-    .menu-grid {
-        display: grid;
-        grid-template-columns: 1fr 1fr;
-        gap: 1rem;
-    }
-    .menu-card {
-        background-color: #fff;
-        border-radius: 1rem;
-        padding: 1.5rem;
-        text-align: center;
-        text-decoration: none;
-        color: #333;
-        box-shadow: 0 4px 15px rgba(0,0,0,0.05);
-        transition: all 0.3s ease;
-        border: none;
-        width: 100%;
-    }
-    .menu-card:hover {
-        transform: translateY(-5px);
-        box-shadow: 0 8px 25px rgba(0,0,0,0.1);
-        color: #667eea;
-    }
-    .menu-card i {
-        font-size: 2.5rem;
-        margin-bottom: 0.75rem;
-        color: #667eea;
+        font-size: 1.5rem;
+        color: #FFFFFF;
+        flex-shrink: 0;
     }
 </style>
 @endpush
 
 @section('content')
-    <div class="mb-4 d-flex justify-content-between align-items-center">
+    <div class="ea-page-header">
         <div>
-            <h4 class="fw-bold mb-1">Selamat Datang!</h4>
-            <p class="text-muted mb-0">{{ $today->isoFormat('dddd, D MMMM Y') }} • <span id="liveClock">{{ $today->format('H:i:s') }}</span> WIB</p>
+            <h2 class="ea-page-title">Dashboard Guru</h2>
+            <p class="ea-page-subtitle mb-0">
+                {{ $today->isoFormat('dddd, D MMMM Y') }} • <span id="liveClock" class="ea-tabular">{{ $today->format('H:i:s') }}</span> WIB
+            </p>
         </div>
-        <div class="text-end">
-            @if($kelas)
-                <span class="badge bg-secondary">{{ $kelas->nama_kelas }}</span>
+        @if($kelas)
+            <span class="badge bg-primary-subtle text-primary-emphasis px-3 py-2 fs-6">
+                <i class="fas fa-school me-1" aria-hidden="true"></i> {{ $kelas->nama_kelas }}
+            </span>
+        @endif
+    </div>
+
+    <div class="ea-hero-banner mb-4 d-flex flex-wrap justify-content-between align-items-center gap-3">
+        <div class="d-flex align-items-center gap-3">
+            <div class="ea-hero-avatar">
+                <i class="fas fa-chalkboard-teacher" aria-hidden="true"></i>
+            </div>
+            <div>
+                <div class="small" style="color: #93C5FD;">Selamat Datang</div>
+                <h3 class="h5 fw-bold mb-1 text-white">{{ $user->nama ?? $user->name ?? 'Guru' }}</h3>
+                <div class="small ea-tabular" style="color: #CBD5E1;">
+                    NIP: {{ $user->nip ?? 'Tidak tersedia' }}
+                </div>
+            </div>
+        </div>
+        <div class="d-flex flex-wrap gap-2">
+            <a href="{{ route('guru.attendance.index') }}" class="btn btn-light text-primary fw-semibold">
+                <i class="fas fa-clipboard-check me-1" aria-hidden="true"></i> Input Absen
+            </a>
+            @if($user?->is_wali_kelas)
+                <a href="{{ route('walikelas.kelas.dashboard') }}" class="btn btn-outline-light">
+                    <i class="fas fa-chalkboard me-1" aria-hidden="true"></i> Panel Wali Kelas
+                </a>
             @endif
         </div>
     </div>
 
-    <div class="profile-card mb-4">
-        <div class="profile-pic">
-            <i class="fas fa-user"></i>
-        </div>
-        <div>
-            <h5 class="mb-0 fw-bold">{{ $user->nama }}</h5>
-            <p class="mb-0 small">NIP: {{ $user->nip ?? 'NIP tidak tersedia' }}</p>
-        </div>
-    </div>
-
     @if($kelas)
-        <!-- Attendance Summary Card -->
-        <div class="card mb-4">
-            <div class="card-header bg-primary text-white">
-                <h5 class="mb-0"><i class="fas fa-chart-bar me-2"></i>Ringkasan Absensi Hari Ini</h5>
-                <small>{{ $kelas->nama_kelas }} - {{ $today->format('d/m/Y') }}</small>
+        {{-- Ringkasan Hari Ini --}}
+        <div class="row g-3 mb-4">
+            <div class="col-6 col-lg-3">
+                <div class="ea-stat-card d-flex align-items-center gap-3">
+                    <div class="ea-stat-icon bg-primary-subtle text-primary">
+                        <i class="fas fa-users" aria-hidden="true"></i>
+                    </div>
+                    <div>
+                        <div class="ea-stat-label">Total Siswa</div>
+                        <div class="ea-stat-value">{{ $totalStudents }}</div>
+                    </div>
+                </div>
             </div>
-            <div class="card-body">
-                <div class="row text-center">
-                    <div class="col-3">
-                        <div class="text-primary">
-                            <i class="fas fa-users fa-2x mb-2"></i>
-                            <h4>{{ $totalStudents }}</h4>
-                            <small class="text-muted">Total Siswa</small>
-                        </div>
+            <div class="col-6 col-lg-3">
+                <div class="ea-stat-card d-flex align-items-center gap-3">
+                    <div class="ea-stat-icon bg-success-subtle text-success">
+                        <i class="fas fa-user-check" aria-hidden="true"></i>
                     </div>
-                    <div class="col-3">
-                        <div class="text-success">
-                            <i class="fas fa-user-check fa-2x mb-2"></i>
-                            <h4>{{ $presentStudents }}</h4>
-                            <small class="text-muted">Hadir</small>
-                        </div>
+                    <div>
+                        <div class="ea-stat-label">Hadir</div>
+                        <div class="ea-stat-value">{{ $presentStudents }}</div>
                     </div>
-                    <div class="col-3">
-                        <div class="text-warning">
-                            <i class="fas fa-clock fa-2x mb-2"></i>
-                            <h4>{{ $lateStudents ?? 0 }}</h4>
-                            <small class="text-muted">Terlambat</small>
-                        </div>
+                </div>
+            </div>
+            <div class="col-6 col-lg-3">
+                <div class="ea-stat-card d-flex align-items-center gap-3">
+                    <div class="ea-stat-icon bg-warning-subtle text-warning">
+                        <i class="fas fa-clock" aria-hidden="true"></i>
                     </div>
-                    <div class="col-3">
-                        <div class="text-info">
-                            <i class="fas fa-percentage fa-2x mb-2"></i>
-                            <h4>{{ $attendancePercentage }}%</h4>
-                            <small class="text-muted">Kehadiran</small>
-                        </div>
+                    <div>
+                        <div class="ea-stat-label">Terlambat</div>
+                        <div class="ea-stat-value">{{ $lateStudents ?? 0 }}</div>
+                    </div>
+                </div>
+            </div>
+            <div class="col-6 col-lg-3">
+                <div class="ea-stat-card d-flex align-items-center gap-3">
+                    <div class="ea-stat-icon bg-info-subtle text-info">
+                        <i class="fas fa-percentage" aria-hidden="true"></i>
+                    </div>
+                    <div>
+                        <div class="ea-stat-label">Kehadiran</div>
+                        <div class="ea-stat-value">{{ $attendancePercentage }}%</div>
                     </div>
                 </div>
             </div>
         </div>
 
-        <!-- Today's Attendance List -->
+        {{-- Daftar Absensi Hari Ini --}}
         <div class="card mb-4">
-            <div class="card-header">
-                <h5 class="mb-0"><i class="fas fa-list me-2"></i>Daftar Absensi Hari Ini</h5>
+            <div class="card-header d-flex justify-content-between align-items-center">
+                <div>
+                    <h3 class="h6 mb-0 fw-bold">Daftar Absensi Hari Ini</h3>
+                    <small class="text-muted">{{ $kelas->nama_kelas }} • {{ $today->format('d/m/Y') }}</small>
+                </div>
+                <a href="{{ route('guru.riwayat.index') }}" class="btn btn-outline-secondary btn-sm">
+                    Lihat Riwayat <i class="fas fa-arrow-right ms-1" aria-hidden="true"></i>
+                </a>
             </div>
-            <div class="card-body">
+            <div class="card-body p-0">
                 <div class="table-responsive">
-                    <table class="table table-striped table-hover">
-                        <thead class="table-dark">
+                    <table class="table table-hover align-middle mb-0">
+                        <thead>
                             <tr>
-                                <th>No</th>
+                                <th style="width: 54px;">No</th>
                                 <th>Nama</th>
                                 <th>NIS</th>
                                 <th>Status</th>
@@ -137,88 +141,107 @@
                             </tr>
                         </thead>
                         <tbody>
-                            @foreach($attendanceData as $index => $student)
+                            @forelse($attendanceData as $index => $student)
                                 <tr>
                                     <td>{{ $index + 1 }}</td>
-                                    <td>{{ $student['nama'] }}</td>
-                                    <td>{{ $student['nis'] }}</td>
+                                    <td class="fw-semibold">{{ $student['nama'] }}</td>
+                                    <td><code>{{ $student['nis'] }}</code></td>
                                     <td>
                                         @php
                                             $statusClass = match($student['status']) {
-                                                'Hadir' => 'success',
-                                                'Terlambat' => 'warning',
-                                                'Sakit' => 'info',
-                                                'Izin' => 'secondary',
-                                                'Alpha' => 'danger',
-                                                default => 'light'
+                                                'Hadir' => 'bg-success-subtle text-success-emphasis',
+                                                'Terlambat' => 'bg-warning-subtle text-warning-emphasis',
+                                                'Sakit' => 'bg-info-subtle text-info-emphasis',
+                                                'Izin' => 'bg-primary-subtle text-primary-emphasis',
+                                                'Alpha' => 'bg-danger-subtle text-danger-emphasis',
+                                                default => 'bg-secondary-subtle text-secondary-emphasis'
                                             };
                                         @endphp
-                                        <span class="badge bg-{{ $statusClass }}">{{ $student['status'] }}</span>
+                                        <span class="badge {{ $statusClass }}">{{ $student['status'] }}</span>
                                     </td>
-                                    <td>
-                                        @if($student['waktu'])
-                                            <small class="text-muted">{{ $student['waktu'] }} WIB</small>
-                                        @else
-                                            <small class="text-muted">-</small>
-                                        @endif
+                                    <td class="ea-tabular text-muted">
+                                        {{ $student['waktu'] ? $student['waktu'] . ' WIB' : '-' }}
                                     </td>
                                 </tr>
-                            @endforeach
+                            @empty
+                                <tr>
+                                    <td colspan="5">
+                                        <div class="ea-empty-state">
+                                            <div class="ea-empty-state-icon"><i class="fas fa-users" aria-hidden="true"></i></div>
+                                            <div class="fw-semibold text-dark mb-1">Belum ada data siswa</div>
+                                            <p class="small mb-0">Belum ada siswa aktif pada kelas ini.</p>
+                                        </div>
+                                    </td>
+                                </tr>
+                            @endforelse
                         </tbody>
                     </table>
                 </div>
             </div>
         </div>
     @else
-        <!-- No Class Assigned Message -->
         <div class="card mb-4">
-            <div class="card-body text-center py-5">
-                <i class="fas fa-chalkboard-teacher fa-4x text-muted mb-3"></i>
-                <h5 class="text-muted">Belum Ada Kelas yang Ditugaskan</h5>
-                <p class="text-muted">Anda belum ditugaskan sebagai wali kelas atau guru mapel. Silakan hubungi administrator untuk penugasan kelas.</p>
+            <div class="ea-empty-state">
+                <div class="ea-empty-state-icon">
+                    <i class="fas fa-chalkboard-teacher" aria-hidden="true"></i>
+                </div>
+                <h3 class="h6 fw-bold text-dark mb-1">Belum Ada Kelas yang Ditugaskan</h3>
+                <p class="small mb-0">Anda belum ditugaskan sebagai wali kelas atau guru mapel. Hubungi administrator untuk penugasan kelas.</p>
             </div>
         </div>
     @endif
 
-    <h5 class="fw-bold mb-3">Menu Utama</h5>
-    <div class="menu-grid">
-       
-        <a href="{{ route('guru.attendance.index') }}" class="menu-card">
-            <i class="fas fa-clipboard-check"></i>
-            <span class="fw-semibold">Input Absen</span>
-        </a>
-
-        <a href="{{ route('guru.riwayat.index') }}" class="menu-card">
-            <i class="fas fa-history"></i>
-            <span class="fw-semibold">Riwayat Absen</span>
-        </a>
-
-        {{-- Tombol Logout --}}
-        <form action="{{ route('logout') }}" method="POST">
-            @csrf
-            <button type="submit" class="menu-card">
-                <i class="fas fa-sign-out-alt" style="color: #dc3545;"></i>
-                <span class="fw-semibold">Logout</span>
-            </button>
-        </form>
+    <h3 class="h6 fw-bold mb-3">Aksi Cepat</h3>
+    <div class="row g-3">
+        <div class="col-md-4 col-sm-6">
+            <a href="{{ route('guru.attendance.index') }}" class="ea-action-tile">
+                <span class="ea-stat-icon bg-primary-subtle text-primary">
+                    <i class="fas fa-clipboard-check" aria-hidden="true"></i>
+                </span>
+                <div>
+                    <div class="fw-semibold">Input Absen</div>
+                    <div class="small text-muted">Catat kehadiran siswa hari ini</div>
+                </div>
+            </a>
+        </div>
+        <div class="col-md-4 col-sm-6">
+            <a href="{{ route('guru.riwayat.index') }}" class="ea-action-tile">
+                <span class="ea-stat-icon bg-info-subtle text-info">
+                    <i class="fas fa-history" aria-hidden="true"></i>
+                </span>
+                <div>
+                    <div class="fw-semibold">Riwayat Absen</div>
+                    <div class="small text-muted">Lihat catatan kehadiran siswa</div>
+                </div>
+            </a>
+        </div>
+        <div class="col-md-4 col-sm-12">
+            <form action="{{ route('logout') }}" method="POST" class="h-100">
+                @csrf
+                <button type="submit" class="ea-action-tile w-100 text-start">
+                    <span class="ea-stat-icon bg-danger-subtle text-danger">
+                        <i class="fas fa-sign-out-alt" aria-hidden="true"></i>
+                    </span>
+                    <div>
+                        <div class="fw-semibold text-danger">Logout</div>
+                        <div class="small text-muted">Keluar dari sesi saat ini</div>
+                    </div>
+                </button>
+            </form>
+        </div>
     </div>
 @endsection
 
 @push('scripts')
 <script>
-    // Live clock (WIB)
     (function() {
         const el = document.getElementById('liveClock');
-        function pad(n){ return n<10? '0'+n : n }
-        function tick(){
+        function pad(n) { return n < 10 ? '0' + n : n; }
+        function tick() {
             const now = new Date();
-            // Convert to WIB (UTC+7) without relying on locale
             const utc = now.getTime() + (now.getTimezoneOffset() * 60000);
             const wib = new Date(utc + (7 * 3600000));
-            const h = pad(wib.getHours());
-            const m = pad(wib.getMinutes());
-            const s = pad(wib.getSeconds());
-            if (el) el.textContent = `${h}:${m}:${s}`;
+            if (el) el.textContent = `${pad(wib.getHours())}:${pad(wib.getMinutes())}:${pad(wib.getSeconds())}`;
         }
         setInterval(tick, 1000);
         tick();

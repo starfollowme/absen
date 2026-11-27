@@ -3,57 +3,67 @@
 @section('title', 'Riwayat Absensi')
 
 @section('content')
-    <h4 class="fw-bold mb-3">Riwayat Absensi Murid</h4>
+    <div class="ea-page-header">
+        <div>
+            <h2 class="ea-page-title">Riwayat Absensi Murid</h2>
+            <p class="ea-page-subtitle mb-0">Telusuri catatan kehadiran siswa berdasarkan tanggal</p>
+        </div>
+    </div>
 
-    {{-- Form untuk Filter Tanggal --}}
+    @include('partials.alerts')
+
     <div class="card mb-4">
         <div class="card-body">
-            <form action="{{ url()->current() }}" method="GET">
-                <div class="row g-3 align-items-end">
-                    <div class="col-md-4">
-                        <label for="tanggal" class="form-label">Filter Berdasarkan Tanggal</label>
-                        {{-- Input tanggal akan mengambil nilai dari URL parameter 'tanggal' --}}
-                        <input type="date" class="form-control" id="tanggal" name="tanggal" value="{{ request('tanggal') }}">
-                    </div>
-                    <div class="col-md-auto">
-                        <button type="submit" class="btn btn-primary">Filter</button>
-                        <a href="{{ url()->current() }}" class="btn btn-secondary">Reset</a>
-                    </div>
+            <form action="{{ url()->current() }}" method="GET" class="row g-3 align-items-end">
+                <div class="col-md-4">
+                    <label for="tanggal" class="form-label">Filter Berdasarkan Tanggal</label>
+                    <input type="date" class="form-control" id="tanggal" name="tanggal" value="{{ request('tanggal') }}">
+                </div>
+                <div class="col-md-auto d-flex gap-2">
+                    <button type="submit" class="btn btn-primary">
+                        <i class="fas fa-filter me-1" aria-hidden="true"></i> Filter
+                    </button>
+                    <a href="{{ url()->current() }}" class="btn btn-outline-secondary">Reset</a>
                 </div>
             </form>
         </div>
     </div>
 
-    {{-- Daftar Riwayat Absensi --}}
-    <div class="list-group">
-        @forelse ($absensi as $absen)
-            <div class="list-group-item list-group-item-action d-flex justify-content-between align-items-center">
-                <div>
-                    {{-- Nama murid dan kelas tetap sama --}}
-                    <h6 class="mb-1 fw-bold">{{ $absen->murid->nama ?? 'Nama Murid' }}</h6>
-                    <small>{{ $absen->murid->kelas->nama_kelas ?? 'Kelas' }}</small>
-
-                    {{-- Memanggil tanggal yang sudah diformat dari Model --}}
-                    <small class="d-block text-muted">{{ $absen->tanggal_formatted }}</small>
-                </div>
-
-                {{-- Memanggil class warna badge dari Model --}}
-                <span class="badge rounded-pill {{ $absen->badge_color_class }}">
-                    {{ $absen->status }}
-                </span>
-            </div>
-        @empty
-            <div class="alert alert-info text-center">
-                Tidak ada riwayat absensi untuk tanggal yang dipilih atau belum ada data.
-            </div>
-        @endforelse
-    </div>
-
-    {{-- Pagination --}}
-    @if ($absensi->hasPages())
-        <div class="mt-4 d-flex justify-content-center">
-            {{-- Menambahkan ->appends() agar filter tetap aktif saat pindah halaman --}}
-            {{ $absensi->appends(request()->query())->links() }}
+    <div class="card">
+        <div class="card-header d-flex justify-content-between align-items-center">
+            <h3 class="h6 mb-0 fw-bold">Daftar Riwayat</h3>
+            <span class="badge bg-secondary-subtle text-secondary-emphasis ea-tabular-num">{{ $absensi->total() }} record</span>
         </div>
-    @endif
+        <div class="card-body p-0">
+            @if ($absensi->count() > 0)
+                <div class="list-group list-group-flush">
+                    @foreach ($absensi as $absen)
+                        <div class="list-group-item d-flex justify-content-between align-items-center px-3 py-3">
+                            <div>
+                                <div class="fw-bold text-dark">{{ $absen->murid->nama ?? 'Nama Murid' }}</div>
+                                <div class="small text-muted">
+                                    {{ $absen->murid->kelas->nama_kelas ?? 'Kelas' }} •
+                                    <span class="ea-tabular">{{ $absen->tanggal_formatted }}</span>
+                                </div>
+                            </div>
+                            <span class="badge {{ $absen->badge_color_class }}">
+                                {{ $absen->status }}
+                            </span>
+                        </div>
+                    @endforeach
+                </div>
+            @else
+                <div class="ea-empty-state">
+                    <div class="ea-empty-state-icon"><i class="fas fa-history" aria-hidden="true"></i></div>
+                    <div class="fw-semibold text-dark mb-1">Tidak ada riwayat absensi</div>
+                    <p class="small mb-0">Belum ada catatan absensi untuk tanggal yang dipilih.</p>
+                </div>
+            @endif
+        </div>
+        @if ($absensi->hasPages())
+            <div class="card-footer d-flex justify-content-center">
+                {{ $absensi->appends(request()->query())->links() }}
+            </div>
+        @endif
+    </div>
 @endsection
