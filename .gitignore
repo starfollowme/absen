@@ -27,3 +27,6 @@ Thumbs.db
 /mobile/build/
 /mobile/.flutter-plugins
 /mobile/.flutter-plugins-dependencies
+
+# Superpowers SDD scratch
+/.superpowers/
