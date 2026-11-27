@@ -2,31 +2,36 @@
 @section('title', 'Dashboard Admin')
 
 @section('content')
-    <div class="container-fluid">
-        {{-- Welcome Section with Filters --}}
-        <div class="d-flex justify-content-between align-items-center mb-4">
+    <div class="container-fluid px-0">
+        <div class="ea-page-header">
             <div>
-                <h3 class="mb-1">Selamat Datang, {{ $user->nama ?? $user->name ?? 'Admin' }}!</h3>
-                <p class="text-muted mb-0">Dashboard Admin e-Absen Sebelas</p>
+                <h2 class="ea-page-title">Selamat Datang, {{ $user->nama ?? $user->name ?? 'Admin' }}</h2>
+                <p class="ea-page-subtitle">Ringkasan kehadiran dan data master e-Absen Sebelas</p>
             </div>
-            <div class="text-end">
-                <small class="text-muted">{{ $today->isoFormat('dddd, D MMMM Y - HH:mm') }} WIB</small>
+            <div class="d-flex align-items-center gap-2 text-muted small bg-white border rounded-3 px-3 py-2">
+                <i class="far fa-clock text-primary" aria-hidden="true"></i>
+                <span class="ea-tabular-num">{{ $today->isoFormat('dddd, D MMMM Y • HH:mm') }} WIB</span>
             </div>
         </div>
 
-        {{-- Enhanced Filter Section --}}
+        {{-- Filter Dashboard --}}
         <div class="card mb-4">
-            <div class="card-header">
-                <h6 class="mb-0">
-                    <i class="fas fa-filter me-2"></i>Filter Dashboard Data
-                </h6>
+            <div class="card-header d-flex flex-wrap justify-content-between align-items-center gap-2">
+                <span class="d-flex align-items-center gap-2">
+                    <i class="fas fa-filter text-primary" aria-hidden="true"></i>
+                    <span>Filter Data Dashboard</span>
+                </span>
+                @if (request()->hasAny(['tingkat', 'jurusan', 'kelas_id']))
+                    <span class="badge bg-primary-subtle text-primary-emphasis">
+                        Filter Aktif: {{ $kelasStats['total'] }} kelas • {{ $kelasStats['total_murid'] }} murid
+                    </span>
+                @endif
             </div>
             <div class="card-body">
-                <form method="GET" action="{{ route('admin.dashboard') }}" class="row g-3 align-items-center">
-                    {{-- Filter Tingkat --}}
+                <form method="GET" action="{{ route('admin.dashboard') }}" class="row g-3 align-items-end">
                     <div class="col-md-3">
-                        <label class="form-label">Tingkat:</label>
-                        <select name="tingkat" class="form-select form-select-sm" onchange="this.form.submit()">
+                        <label for="filter_tingkat" class="form-label">Tingkat</label>
+                        <select id="filter_tingkat" name="tingkat" class="form-select form-select-sm" onchange="this.form.submit()">
                             <option value="">Semua Tingkat</option>
                             @foreach ($tingkatList as $tingkat)
                                 <option value="{{ $tingkat }}" {{ request('tingkat') == $tingkat ? 'selected' : '' }}>
@@ -36,10 +41,9 @@
                         </select>
                     </div>
 
-                    {{-- Filter Jurusan --}}
                     <div class="col-md-3">
-                        <label class="form-label">Jurusan:</label>
-                        <select name="jurusan" class="form-select form-select-sm" onchange="this.form.submit()">
+                        <label for="filter_jurusan" class="form-label">Jurusan</label>
+                        <select id="filter_jurusan" name="jurusan" class="form-select form-select-sm" onchange="this.form.submit()">
                             <option value="">Semua Jurusan</option>
                             @foreach ($jurusanList as $jurusan)
                                 <option value="{{ $jurusan }}" {{ request('jurusan') == $jurusan ? 'selected' : '' }}>
@@ -49,10 +53,9 @@
                         </select>
                     </div>
 
-                    {{-- Filter Kelas Spesifik --}}
                     <div class="col-md-4">
-                        <label class="form-label">Kelas:</label>
-                        <select name="kelas_id" class="form-select form-select-sm" onchange="this.form.submit()">
+                        <label for="filter_kelas" class="form-label">Kelas</label>
+                        <select id="filter_kelas" name="kelas_id" class="form-select form-select-sm" onchange="this.form.submit()">
                             <option value="">Semua Kelas</option>
                             @foreach ($kelasList as $kelas)
                                 <option value="{{ $kelas->id }}" {{ request('kelas_id') == $kelas->id ? 'selected' : '' }}>
@@ -62,307 +65,255 @@
                         </select>
                     </div>
 
-                    {{-- Reset Button --}}
                     <div class="col-md-2">
                         @if (request()->hasAny(['tingkat', 'jurusan', 'kelas_id']))
                             <a href="{{ route('admin.dashboard') }}" class="btn btn-outline-danger btn-sm w-100">
-                                <i class="fas fa-times me-1"></i> Reset Filter
+                                <i class="fas fa-times me-1" aria-hidden="true"></i> Reset
                             </a>
                         @else
                             <button type="button" class="btn btn-outline-secondary btn-sm w-100" disabled>
-                                <i class="fas fa-info-circle me-1"></i> No Filter
+                                <i class="fas fa-check me-1" aria-hidden="true"></i> Semua Data
                             </button>
                         @endif
                     </div>
                 </form>
-                
-                {{-- Filter Info --}}
-                @if (request()->hasAny(['tingkat', 'jurusan', 'kelas_id']))
-                    <div class="alert alert-info mt-3 mb-0">
-                        <small>
-                            <i class="fas fa-info-circle me-1"></i>
-                            <strong>Filter Aktif:</strong>
-                            @if(request('tingkat')) Tingkat {{ request('tingkat') }} @endif
-                            @if(request('jurusan')) {{ request('jurusan') }} @endif
-                            @if(request('kelas_id')) 
-                                {{ $kelasList->where('id', request('kelas_id'))->first()?->nama_kelas ?? 'Kelas tidak ditemukan' }}
-                            @endif
-                            | Menampilkan {{ $kelasStats['total'] }} kelas, {{ $kelasStats['total_murid'] }} murid
-                        </small>
-                    </div>
-                @endif
             </div>
         </div>
 
-        {{-- Statistics Cards (with filter-aware data) --}}
+        {{-- KPI Cards --}}
         <div class="row g-3 mb-4">
-            {{-- Total Guru --}}
-            <div class="col-lg-3 col-md-6">
-                <div class="card border-0 shadow-sm h-100">
-                    <div class="card-body">
-                        <div class="d-flex align-items-center">
-                            <div class="flex-shrink-0">
-                                <div class="bg-primary bg-opacity-10 p-3 rounded">
-                                    <i class="fas fa-chalkboard-teacher text-primary fa-2x"></i>
-                                </div>
-                            </div>
-                            <div class="flex-grow-1 ms-3">
-                                <h6 class="text-muted mb-1">Total Guru</h6>
-                                <h3 class="mb-0">{{ number_format($totalGuru) }}</h3>
-                                <small class="text-success"><i class="fas fa-arrow-up"></i> Aktif</small>
-                            </div>
+            <div class="col-xl-3 col-sm-6">
+                <div class="ea-stat-card d-flex align-items-center gap-3">
+                    <div class="ea-stat-icon bg-primary-subtle text-primary">
+                        <i class="fas fa-chalkboard-teacher" aria-hidden="true"></i>
+                    </div>
+                    <div class="min-w-0">
+                        <div class="ea-stat-label">Total Guru</div>
+                        <div class="ea-stat-value">{{ number_format($totalGuru) }}</div>
+                        <div class="small text-success fw-medium mt-1">
+                            <i class="fas fa-circle me-1" style="font-size: 0.5rem;" aria-hidden="true"></i>Pengajar aktif
                         </div>
                     </div>
                 </div>
             </div>
 
-            {{-- Total Murid (filtered) --}}
-            <div class="col-lg-3 col-md-6">
-                <div class="card border-0 shadow-sm h-100">
-                    <div class="card-body">
-                        <div class="d-flex align-items-center">
-                            <div class="flex-shrink-0">
-                                <div class="bg-success bg-opacity-10 p-3 rounded">
-                                    <i class="fas fa-users text-success fa-2x"></i>
-                                </div>
-                            </div>
-                            <div class="flex-grow-1 ms-3">
-                                <h6 class="text-muted mb-1">
-                                    @if(request()->hasAny(['tingkat', 'jurusan', 'kelas_id']))
-                                        Murid (Filtered)
-                                    @else
-                                        Total Murid
-                                    @endif
-                                </h6>
-                                <h3 class="mb-0">{{ number_format($kelasStats['total_murid']) }}</h3>
-                                <small class="text-info">
-                                    <i class="fas fa-info-circle"></i> 
-                                    @if(request()->hasAny(['tingkat', 'jurusan', 'kelas_id']))
-                                        dari {{ number_format($totalMurid) }} total
-                                    @else
-                                        Terdaftar
-                                    @endif
-                                </small>
-                            </div>
+            <div class="col-xl-3 col-sm-6">
+                <div class="ea-stat-card d-flex align-items-center gap-3">
+                    <div class="ea-stat-icon bg-success-subtle text-success">
+                        <i class="fas fa-user-graduate" aria-hidden="true"></i>
+                    </div>
+                    <div class="min-w-0">
+                        <div class="ea-stat-label">
+                            {{ request()->hasAny(['tingkat', 'jurusan', 'kelas_id']) ? 'Murid (Filtered)' : 'Total Murid' }}
+                        </div>
+                        <div class="ea-stat-value">{{ number_format($kelasStats['total_murid']) }}</div>
+                        <div class="small text-muted mt-1">
+                            @if(request()->hasAny(['tingkat', 'jurusan', 'kelas_id']))
+                                dari {{ number_format($totalMurid) }} terdaftar
+                            @else
+                                Siswa terdaftar
+                            @endif
                         </div>
                     </div>
                 </div>
             </div>
 
-            {{-- Total Kelas (filtered) --}}
-            <div class="col-lg-3 col-md-6">
-                <div class="card border-0 shadow-sm h-100">
-                    <div class="card-body">
-                        <div class="d-flex align-items-center">
-                            <div class="flex-shrink-0">
-                                <div class="bg-info bg-opacity-10 p-3 rounded">
-                                    <i class="fas fa-school text-info fa-2x"></i>
-                                </div>
-                            </div>
-                            <div class="flex-grow-1 ms-3">
-                                <h6 class="text-muted mb-1">
-                                    @if(request()->hasAny(['tingkat', 'jurusan', 'kelas_id']))
-                                        Kelas (Filtered)
-                                    @else
-                                        Total Kelas
-                                    @endif
-                                </h6>
-                                <h3 class="mb-0">{{ number_format($kelasStats['total']) }}</h3>
-                                <small class="text-warning">
-                                    <i class="fas fa-exclamation-triangle"></i> 
-                                    {{ $kelasStats['tanpa_wali'] }} tanpa wali
-                                </small>
-                            </div>
+            <div class="col-xl-3 col-sm-6">
+                <div class="ea-stat-card d-flex align-items-center gap-3">
+                    <div class="ea-stat-icon bg-info-subtle text-info">
+                        <i class="fas fa-school" aria-hidden="true"></i>
+                    </div>
+                    <div class="min-w-0">
+                        <div class="ea-stat-label">
+                            {{ request()->hasAny(['tingkat', 'jurusan', 'kelas_id']) ? 'Kelas (Filtered)' : 'Total Kelas' }}
+                        </div>
+                        <div class="ea-stat-value">{{ number_format($kelasStats['total']) }}</div>
+                        <div class="small {{ $kelasStats['tanpa_wali'] > 0 ? 'text-warning' : 'text-muted' }} mt-1">
+                            <i class="fas fa-user-tie me-1" aria-hidden="true"></i>{{ $kelasStats['tanpa_wali'] }} tanpa wali
                         </div>
                     </div>
                 </div>
             </div>
 
-            {{-- Persentase Absensi Hari Ini (filtered) --}}
-            <div class="col-lg-3 col-md-6">
-                <div class="card border-0 shadow-sm h-100">
-                    <div class="card-body">
-                        <div class="d-flex align-items-center">
-                            <div class="flex-shrink-0">
-                                <div class="bg-warning bg-opacity-10 p-3 rounded">
-                                    <i class="fas fa-chart-pie text-warning fa-2x"></i>
-                                </div>
-                            </div>
-                            <div class="flex-grow-1 ms-3">
-                                <h6 class="text-muted mb-1">
-                                    @if(request()->hasAny(['tingkat', 'jurusan', 'kelas_id']))
-                                        Absensi (Filtered)
-                                    @else
-                                        Absensi Hari Ini
-                                    @endif
-                                </h6>
-                                <h3 class="mb-0">
-                                    @if($kelasStats['total_murid'] > 0)
-                                        {{ round((($statusTodayCounts['Hadir'] + $statusTodayCounts['Terlambat']) / $kelasStats['total_murid']) * 100) }}%
-                                    @else
-                                        0%
-                                    @endif
-                                </h3>
-                                <small class="text-primary"><i class="fas fa-calendar-check"></i> {{ $today->format('d/m/Y') }}</small>
-                            </div>
+            <div class="col-xl-3 col-sm-6">
+                @php
+                    $hadirRate = $kelasStats['total_murid'] > 0
+                        ? round((($statusTodayCounts['Hadir'] + $statusTodayCounts['Terlambat']) / $kelasStats['total_murid']) * 100)
+                        : 0;
+                @endphp
+                <div class="ea-stat-card d-flex align-items-center gap-3">
+                    <div class="ea-stat-icon bg-warning-subtle text-warning">
+                        <i class="fas fa-calendar-check" aria-hidden="true"></i>
+                    </div>
+                    <div class="min-w-0">
+                        <div class="ea-stat-label">
+                            {{ request()->hasAny(['tingkat', 'jurusan', 'kelas_id']) ? 'Absensi (Filtered)' : 'Kehadiran Hari Ini' }}
+                        </div>
+                        <div class="ea-stat-value">{{ $hadirRate }}%</div>
+                        <div class="small text-primary mt-1 ea-tabular-num">
+                            {{ $today->format('d/m/Y') }}
                         </div>
                     </div>
                 </div>
             </div>
         </div>
 
-        {{-- Chart and Notifications Section --}}
+        {{-- Trend Chart & Notifications --}}
         <div class="row g-3 mb-4">
             <div class="col-lg-8">
-                <div class="card border-0 shadow-sm">
-                    <div class="card-header bg-white border-0">
-                        <h5 class="mb-0">
-                            Trend Absensi 7 Hari Terakhir
-                            @if(request()->hasAny(['tingkat', 'jurusan', 'kelas_id']))
-                                <span class="badge bg-info ms-2">Filtered</span>
-                            @endif
-                        </h5>
+                <div class="card h-100">
+                    <div class="card-header d-flex justify-content-between align-items-center">
+                        <h3 class="h6 mb-0 fw-bold">Trend Absensi 7 Hari Terakhir</h3>
+                        @if(request()->hasAny(['tingkat', 'jurusan', 'kelas_id']))
+                            <span class="badge bg-info-subtle text-info-emphasis">Filtered</span>
+                        @endif
                     </div>
                     <div class="card-body">
-                        <canvas id="absensiChart"></canvas>
+                        <div style="position: relative; height: 280px;">
+                            <canvas id="absensiChart" aria-label="Grafik tren absensi 7 hari terakhir" role="img"></canvas>
+                        </div>
                     </div>
                 </div>
             </div>
+
             <div class="col-lg-4">
-                <div class="card border-0 shadow-sm">
-                    <div class="card-header bg-white border-0">
-                        <h5 class="mb-0">Notifikasi Sistem</h5>
+                <div class="card h-100">
+                    <div class="card-header">
+                        <h3 class="h6 mb-0 fw-bold">Notifikasi Sistem</h3>
                     </div>
                     <div class="card-body">
                         <div class="list-group list-group-flush">
-                            @foreach($notifications as $notif)
-                            <div class="list-group-item d-flex align-items-start border-0 px-0">
-                                <div class="me-3">
-                                    @if($notif['type'] == 'info')
-                                        <i class="fas fa-info-circle text-info"></i>
-                                    @elseif($notif['type'] == 'warning')
-                                        <i class="fas fa-exclamation-triangle text-warning"></i>
-                                    @elseif($notif['type'] == 'success')
-                                        <i class="fas fa-check-circle text-success"></i>
-                                    @endif
+                            @forelse($notifications as $notif)
+                                <div class="list-group-item d-flex align-items-start gap-3 px-0 border-light">
+                                    <span class="mt-1">
+                                        @if($notif['type'] == 'info')
+                                            <i class="fas fa-info-circle text-info" aria-hidden="true"></i>
+                                        @elseif($notif['type'] == 'warning')
+                                            <i class="fas fa-exclamation-triangle text-warning" aria-hidden="true"></i>
+                                        @elseif($notif['type'] == 'success')
+                                            <i class="fas fa-check-circle text-success" aria-hidden="true"></i>
+                                        @endif
+                                    </span>
+                                    <div class="flex-grow-1">
+                                        <div class="small text-dark">{{ $notif['message'] }}</div>
+                                        <small class="text-muted">{{ $notif['time'] }}</small>
+                                    </div>
                                 </div>
-                                <div class="flex-grow-1">
-                                    <small>{{ $notif['message'] }}</small><br>
-                                    <small class="text-muted">{{ $notif['time'] }}</small>
-                                </div>
-                            </div>
-                            @endforeach
+                            @empty
+                                <div class="text-muted small py-3 text-center">Belum ada notifikasi sistem.</div>
+                            @endforelse
                         </div>
                     </div>
                 </div>
             </div>
         </div>
 
-        {{-- Additional Charts --}}
+        {{-- Distribution Charts --}}
         <div class="row g-3 mb-4">
             <div class="col-lg-6">
-                <div class="card border-0 shadow-sm">
-                    <div class="card-header bg-white border-0">
-                        <h5 class="mb-0">
-                            Distribusi Status Hari Ini
-                            @if(request()->hasAny(['tingkat', 'jurusan', 'kelas_id']))
-                                <span class="badge bg-info ms-2">Filtered</span>
-                            @endif
-                        </h5>
+                <div class="card h-100">
+                    <div class="card-header d-flex justify-content-between align-items-center">
+                        <h3 class="h6 mb-0 fw-bold">Distribusi Status Hari Ini</h3>
+                        @if(request()->hasAny(['tingkat', 'jurusan', 'kelas_id']))
+                            <span class="badge bg-info-subtle text-info-emphasis">Filtered</span>
+                        @endif
                     </div>
                     <div class="card-body">
-                        <canvas id="statusChart" height="260"></canvas>
+                        <div style="position: relative; height: 260px;">
+                            <canvas id="statusChart" aria-label="Grafik distribusi status absensi hari ini" role="img"></canvas>
+                        </div>
                     </div>
                 </div>
             </div>
             <div class="col-lg-6">
-                <div class="card border-0 shadow-sm">
-                    <div class="card-header bg-white border-0">
-                        <h5 class="mb-0">
-                            Hadir vs Tidak Hadir (Hari Ini)
-                            @if(request()->hasAny(['tingkat', 'jurusan', 'kelas_id']))
-                                <span class="badge bg-info ms-2">Filtered</span>
-                            @endif
-                        </h5>
+                <div class="card h-100">
+                    <div class="card-header d-flex justify-content-between align-items-center">
+                        <h3 class="h6 mb-0 fw-bold">Hadir vs Tidak Hadir (Hari Ini)</h3>
+                        @if(request()->hasAny(['tingkat', 'jurusan', 'kelas_id']))
+                            <span class="badge bg-info-subtle text-info-emphasis">Filtered</span>
+                        @endif
                     </div>
                     <div class="card-body">
-                        <canvas id="perbandinganChart" height="260"></canvas>
+                        <div style="position: relative; height: 260px;">
+                            <canvas id="perbandinganChart" aria-label="Grafik perbandingan hadir dan tidak hadir hari ini" role="img"></canvas>
+                        </div>
                     </div>
                 </div>
             </div>
         </div>
 
-        {{-- Quick Actions --}}
-        <div class="row g-3 mb-4">
+        {{-- Quick Menu & Info System --}}
+        <div class="row g-3">
             <div class="col-lg-8">
-                <div class="card border-0 shadow-sm">
-                    <div class="card-header bg-white border-0">
-                        <h5 class="mb-0">Menu Utama</h5>
+                <div class="card h-100">
+                    <div class="card-header">
+                        <h3 class="h6 mb-0 fw-bold">Akses Cepat Menu Utama</h3>
                     </div>
                     <div class="card-body">
                         <div class="row g-3">
                             <div class="col-md-6">
-                                <a href="{{ route('admin.users.index') }}" class="text-decoration-none">
-                                    <div class="d-flex align-items-center p-3 border rounded hover-shadow transition">
-                                        <div class="me-3">
-                                            <i class="fas fa-users-cog text-primary fa-2x"></i>
-                                        </div>
-                                        <div>
-                                            <h6 class="mb-1">Manajemen User</h6>
-                                            <small class="text-muted">Kelola data guru, murid, dan staff</small>
-                                        </div>
+                                <a href="{{ route('admin.users.index') }}" class="ea-action-tile">
+                                    <span class="ea-stat-icon bg-primary-subtle text-primary">
+                                        <i class="fas fa-users-cog" aria-hidden="true"></i>
+                                    </span>
+                                    <div>
+                                        <div class="fw-semibold">Manajemen User</div>
+                                        <div class="small text-muted">Kelola akun admin dan hak akses</div>
                                     </div>
                                 </a>
                             </div>
                             <div class="col-md-6">
-                                <a href="{{ route('admin.laporan.index') }}" class="text-decoration-none">
-                                    <div class="d-flex align-items-center p-3 border rounded hover-shadow transition">
-                                        <div class="me-3">
-                                            <i class="fas fa-chart-bar text-success fa-2x"></i>
-                                        </div>
-                                        <div>
-                                            <h6 class="mb-1">Laporan Absensi</h6>
-                                            <small class="text-muted">Lihat dan export laporan absensi</small>
-                                        </div>
+                                <a href="{{ route('admin.laporan.index') }}" class="ea-action-tile">
+                                    <span class="ea-stat-icon bg-success-subtle text-success">
+                                        <i class="fas fa-chart-bar" aria-hidden="true"></i>
+                                    </span>
+                                    <div>
+                                        <div class="fw-semibold">Laporan Absensi</div>
+                                        <div class="small text-muted">Rekap harian dan export Excel</div>
                                     </div>
                                 </a>
                             </div>
                             <div class="col-md-6">
-                                <a href="{{ route('admin.guru.index') }}" class="text-decoration-none">
-                                    <div class="d-flex align-items-center p-3 border rounded hover-shadow transition">
-                                        <div class="me-3">
-                                            <i class="fas fa-chalkboard-teacher text-warning fa-2x"></i>
-                                        </div>
-                                        <div>
-                                            <h6 class="mb-1">Manajemen Guru</h6>
-                                            <small class="text-muted">Kelola data guru dan staff pengajar</small>
-                                        </div>
+                                <a href="{{ route('admin.guru.index') }}" class="ea-action-tile">
+                                    <span class="ea-stat-icon bg-warning-subtle text-warning">
+                                        <i class="fas fa-chalkboard-teacher" aria-hidden="true"></i>
+                                    </span>
+                                    <div>
+                                        <div class="fw-semibold">Manajemen Guru</div>
+                                        <div class="small text-muted">Data guru dan wali kelas</div>
                                     </div>
                                 </a>
                             </div>
                             <div class="col-md-6">
-                                <a href="{{ route('admin.kelas.index') }}" class="text-decoration-none">
-                                    <div class="d-flex align-items-center p-3 border rounded hover-shadow transition">
-                                        <div class="me-3">
-                                            <i class="fas fa-school text-info fa-2x"></i>
-                                        </div>
-                                        <div>
-                                            <h6 class="mb-1">Manajemen Kelas</h6>
-                                            <small class="text-muted">Kelola data kelas dan wali kelas</small>
-                                        </div>
+                                <a href="{{ route('admin.kelas.index') }}" class="ea-action-tile">
+                                    <span class="ea-stat-icon bg-info-subtle text-info">
+                                        <i class="fas fa-school" aria-hidden="true"></i>
+                                    </span>
+                                    <div>
+                                        <div class="fw-semibold">Manajemen Kelas</div>
+                                        <div class="small text-muted">Struktur rombel dan wali kelas</div>
                                     </div>
                                 </a>
                             </div>
                             <div class="col-md-6">
-                                <a href="{{ route('admin.murid.index') }}" class="text-decoration-none">
-                                    <div class="d-flex align-items-center p-3 border rounded hover-shadow transition">
-                                        <div class="me-3">
-                                            <i class="fas fa-user-graduate text-purple fa-2x"></i>
-                                        </div>
-                                        <div>
-                                            <h6 class="mb-1">Manajemen Murid</h6>
-                                            <small class="text-muted">Kelola data murid dan siswa</small>
-                                        </div>
+                                <a href="{{ route('admin.murid.index') }}" class="ea-action-tile">
+                                    <span class="ea-stat-icon bg-primary-subtle text-primary">
+                                        <i class="fas fa-user-graduate" aria-hidden="true"></i>
+                                    </span>
+                                    <div>
+                                        <div class="fw-semibold">Manajemen Murid</div>
+                                        <div class="small text-muted">Database siswa dan foto profil</div>
+                                    </div>
+                                </a>
+                            </div>
+                            <div class="col-md-6">
+                                <a href="{{ route('admin.tahun-ajaran.index') }}" class="ea-action-tile">
+                                    <span class="ea-stat-icon bg-secondary-subtle text-secondary">
+                                        <i class="fas fa-calendar-alt" aria-hidden="true"></i>
+                                    </span>
+                                    <div>
+                                        <div class="fw-semibold">Tahun Ajaran</div>
+                                        <div class="small text-muted">Aktivasi dan migrasi periode</div>
                                     </div>
                                 </a>
                             </div>
@@ -370,30 +321,31 @@
                     </div>
                 </div>
             </div>
+
             <div class="col-lg-4">
-                <div class="card border-0 shadow-sm">
-                    <div class="card-header bg-white border-0">
-                        <h5 class="mb-0">Info System</h5>
+                <div class="card h-100">
+                    <div class="card-header">
+                        <h3 class="h6 mb-0 fw-bold">Informasi Sistem</h3>
                     </div>
                     <div class="card-body">
-                        <div class="list-group list-group-flush">
-                            <div class="list-group-item d-flex justify-content-between align-items-center border-0 px-0">
-                                <span>Versi Aplikasi</span>
-                                <span class="badge bg-primary">v1.0.0</span>
-                            </div>
-                            <div class="list-group-item d-flex justify-content-between align-items-center border-0 px-0">
-                                <span>Framework</span>
-                                <span class="badge bg-danger">Laravel</span>
-                            </div>
-                            <div class="list-group-item d-flex justify-content-between align-items-center border-0 px-0">
-                                <span>Database</span>
-                                <span class="badge bg-info">MySQL</span>
-                            </div>
-                            <div class="list-group-item d-flex justify-content-between align-items-center border-0 px-0">
-                                <span>Last Update</span>
-                                <span class="badge bg-success">{{ $today->format('d/m/Y') }}</span>
-                            </div>
-                        </div>
+                        <ul class="list-group list-group-flush">
+                            <li class="list-group-item d-flex justify-content-between align-items-center px-0">
+                                <span class="text-muted small">Versi Aplikasi</span>
+                                <span class="badge bg-primary-subtle text-primary-emphasis ea-tabular">v1.0.0</span>
+                            </li>
+                            <li class="list-group-item d-flex justify-content-between align-items-center px-0">
+                                <span class="text-muted small">Framework</span>
+                                <span class="badge bg-danger-subtle text-danger-emphasis">Laravel</span>
+                            </li>
+                            <li class="list-group-item d-flex justify-content-between align-items-center px-0">
+                                <span class="text-muted small">Database</span>
+                                <span class="badge bg-info-subtle text-info-emphasis">MySQL</span>
+                            </li>
+                            <li class="list-group-item d-flex justify-content-between align-items-center px-0">
+                                <span class="text-muted small">Tanggal Server</span>
+                                <span class="badge bg-success-subtle text-success-emphasis ea-tabular">{{ $today->format('d/m/Y') }}</span>
+                            </li>
+                        </ul>
                     </div>
                 </div>
             </div>
@@ -401,40 +353,12 @@
     </div>
 @endsection
 
-@push('styles')
-<style>
-    .hover-shadow {
-        transition: all 0.3s ease;
-    }
-    .hover-shadow:hover {
-        box-shadow: 0 4px 8px rgba(0,0,0,0.1) !important;
-        transform: translateY(-2px);
-    }
-    .transition {
-        transition: all 0.3s ease;
-    }
-
-    /* Subtle card hover enhance */
-    .card {
-        transition: transform .25s ease, box-shadow .25s ease;
-        border-radius: 12px;
-    }
-    .card:hover {
-        transform: translateY(-3px);
-        box-shadow: 0 12px 24px rgba(0,0,0,0.08) !important;
-    }
-    .card-header {
-        border-radius: 12px 12px 0 0 !important;
-        background: linear-gradient(90deg, rgba(102,126,234,0.08), rgba(118,75,162,0.06));
-    }
-</style>
-@endpush
-
 @push('scripts')
-<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1"></script>
 <script>
 document.addEventListener('DOMContentLoaded', function() {
-    // Trend 7 hari
+    Chart.defaults.font.family = "'Plus Jakarta Sans', sans-serif";
+    Chart.defaults.color = '#475569';
+
     const ctxTrend = document.getElementById('absensiChart');
     if (ctxTrend) {
         const chartData = @json($chartData);
@@ -445,9 +369,13 @@ document.addEventListener('DOMContentLoaded', function() {
                 datasets: [{
                     label: 'Jumlah Hadir',
                     data: chartData.map(item => item.hadir),
-                    borderColor: 'rgb(102, 126, 234)',
-                    backgroundColor: 'rgba(102, 126, 234, 0.15)',
-                    tension: 0.4,
+                    borderColor: '#2563EB',
+                    backgroundColor: 'rgba(37, 99, 235, 0.12)',
+                    borderWidth: 2.5,
+                    pointBackgroundColor: '#2563EB',
+                    pointRadius: 4,
+                    pointHoverRadius: 6,
+                    tension: 0.35,
                     fill: true
                 }]
             },
@@ -455,63 +383,45 @@ document.addEventListener('DOMContentLoaded', function() {
                 responsive: true,
                 maintainAspectRatio: false,
                 scales: {
+                    x: { grid: { display: false } },
                     y: {
                         beginAtZero: true,
-                        ticks: {
-                            stepSize: 1
-                        }
+                        ticks: { stepSize: 1 },
+                        grid: { color: '#E2E8F0' }
                     }
                 },
                 plugins: {
-                    legend: {
-                        display: true,
-                        position: 'top'
-                    }
+                    legend: { display: true, position: 'top' }
                 }
             }
         });
     }
 
-    // Doughnut status hari ini
     const statusCtx = document.getElementById('statusChart');
     if (statusCtx) {
         const statusCounts = @json($statusTodayCounts);
-        const labels = Object.keys(statusCounts);
-        const values = Object.values(statusCounts);
         new Chart(statusCtx, {
             type: 'doughnut',
             data: {
-                labels,
+                labels: Object.keys(statusCounts),
                 datasets: [{
-                    data: values,
-                    backgroundColor: [
-                        'rgba(34, 197, 94, 0.6)',
-                        'rgba(59, 130, 246, 0.6)',
-                        'rgba(56, 189, 248, 0.6)',
-                        'rgba(250, 204, 21, 0.6)',
-                        'rgba(239, 68, 68, 0.6)'
-                    ],
-                    borderColor: [
-                        'rgba(34, 197, 94, 1)',
-                        'rgba(59, 130, 246, 1)',
-                        'rgba(56, 189, 248, 1)',
-                        'rgba(250, 204, 21, 1)',
-                        'rgba(239, 68, 68, 1)'
-                    ],
-                    borderWidth: 1
+                    data: Object.values(statusCounts),
+                    backgroundColor: ['#16A34A', '#D97706', '#0284C7', '#64748B', '#DC2626'],
+                    borderColor: '#FFFFFF',
+                    borderWidth: 2
                 }]
             },
             options: {
                 responsive: true,
                 maintainAspectRatio: false,
+                cutout: '64%',
                 plugins: {
-                    legend: { position: 'bottom' }
+                    legend: { position: 'bottom', labels: { usePointStyle: true, padding: 14 } }
                 }
             }
         });
     }
 
-    // Bar chart Hadir vs Tidak Hadir (with filter awareness)
     const perbandinganCtx = document.getElementById('perbandinganChart');
     if (perbandinganCtx) {
         const hadir = {{ ($statusTodayCounts['Hadir'] ?? 0) + ($statusTodayCounts['Terlambat'] ?? 0) }};
@@ -520,27 +430,25 @@ document.addEventListener('DOMContentLoaded', function() {
         new Chart(perbandinganCtx, {
             type: 'bar',
             data: {
-                labels: ['Hadir', 'Tidak Hadir'],
+                labels: ['Hadir & Terlambat', 'Tidak Hadir / Belum Absen'],
                 datasets: [{
                     label: 'Jumlah Siswa',
                     data: [hadir, tidakHadir],
-                    backgroundColor: [
-                        'rgba(34, 197, 94, 0.7)',
-                        'rgba(239, 68, 68, 0.7)'
-                    ],
+                    backgroundColor: ['#16A34A', '#DC2626'],
                     borderRadius: 8,
+                    maxBarThickness: 64
                 }]
             },
             options: {
                 responsive: true,
                 maintainAspectRatio: false,
-                plugins: {
-                    legend: { display: false }
-                },
+                plugins: { legend: { display: false } },
                 scales: {
+                    x: { grid: { display: false } },
                     y: {
                         beginAtZero: true,
-                        ticks: { stepSize: 1 }
+                        ticks: { stepSize: 1 },
+                        grid: { color: '#E2E8F0' }
                     }
                 }
             }
