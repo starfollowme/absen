@@ -1,166 +1,145 @@
-{{-- Menggunakan layout dari layouts/admin.blade.php --}}
 @extends('layout.admin')
 
 @section('title', 'Manajemen Guru')
 
 @section('content')
-<div class="card animate-on-load">
-    <div class="card-header d-flex justify-content-between align-items-center">
+<div class="container-fluid px-0">
+    <div class="ea-page-header">
         <div>
-            <h4 class="mb-0">Manajemen Guru & Staf</h4>
-            @if($currentAcademicYear)
-                <small class="text-muted">Tahun Ajaran: {{ $currentAcademicYear->nama_tahun }}</small>
-            @endif
+            <h2 class="ea-page-title">Manajemen Guru &amp; Staf</h2>
+            <p class="ea-page-subtitle">
+                @if($currentAcademicYear)
+                    Tahun Ajaran: <strong>{{ $currentAcademicYear->nama_tahun }}</strong>
+                @else
+                    Kelola data akun guru dan penugasan wali kelas
+                @endif
+            </p>
         </div>
-        <div class="btn-group" role="group">
-            <a href="{{ route('admin.guru.import.form') }}" class="btn btn-success shadow-sm">
-                <i class="fas fa-file-import me-2"></i>Import Excel
+        <div class="d-flex flex-wrap gap-2">
+            <a href="{{ route('admin.guru.import.form') }}" class="btn btn-outline-success">
+                <i class="fas fa-file-import me-2" aria-hidden="true"></i>Import Excel
             </a>
-            <a href="{{ route('admin.guru.create') }}" class="btn btn-primary shadow-sm">
-                <i class="fas fa-plus me-2"></i>Tambah Guru Baru
+            <a href="{{ route('admin.guru.create') }}" class="btn btn-primary">
+                <i class="fas fa-plus me-2" aria-hidden="true"></i>Tambah Guru
             </a>
         </div>
     </div>
-    <div class="card-body">
-        @if (session('success'))
-            <div class="alert alert-success alert-dismissible fade show" role="alert">
-                {{ session('success') }}
-                @if (session('import_details'))
-                    <button type="button" class="btn btn-sm btn-outline-dark mt-2" data-bs-toggle="collapse" data-bs-target="#import-details">
-                        Lihat Detail Import
-                    </button>
-                    <div class="collapse mt-2" id="import-details">
-                        <ul class="mb-0">
-                            @foreach (session('import_details') as $detail)
-                                <li>{{ $detail }}</li>
-                            @endforeach
-                        </ul>
-                    </div>
-                @endif
-                <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
-            </div>
-        @endif
-        
-        @if (session('warning'))
-            <div class="alert alert-warning alert-dismissible fade show" role="alert">
-                {{ session('warning') }}
-                @if (session('import_details'))
-                    <button type="button" class="btn btn-sm btn-outline-dark mt-2" data-bs-toggle="collapse" data-bs-target="#import-details">
-                        Lihat Detail Import
-                    </button>
-                    <div class="collapse mt-2" id="import-details">
-                        <ul class="mb-0">
-                            @foreach (session('import_details') as $detail)
-                                <li>{{ $detail }}</li>
-                            @endforeach
-                        </ul>
-                    </div>
-                @endif
-                <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
-            </div>
-        @endif
 
-        <div class="table-responsive">
-            <table class="table table-bordered table-hover align-middle">
-                <thead class="table-light text-center">
-                    <tr>
-                        <th>Nama</th>
-                        <th>Email</th>
-                        <th>NIP</th>
-                        <th>Role</th>
-                        @if($currentAcademicYear)
-                            <th>Kelas Diampu</th>
-                        @endif
-                        <th style="width: 15%;">Aksi</th>
-                    </tr>
-                </thead>
-                <tbody>
-                    @forelse ($guru as $g)
+    @include('partials.alerts')
+
+    <div class="card">
+        <div class="card-header d-flex justify-content-between align-items-center">
+            <h3 class="h6 mb-0 fw-bold">Daftar Guru &amp; Wali Kelas</h3>
+            <span class="badge bg-secondary-subtle text-secondary-emphasis ea-tabular-num">
+                {{ $guru->total() }} guru
+            </span>
+        </div>
+        <div class="card-body p-0">
+            <div class="table-responsive">
+                <table class="table table-hover align-middle mb-0">
+                    <thead>
                         <tr>
-                            <td>{{ $g->nama }}</td>
-                            <td>{{ $g->email }}</td>
-                            <td class="text-center">{{ $g->nip }}</td>
-                            <td class="text-center">
-                                <span class="badge bg-{{ $g->is_wali_kelas ? 'primary' : 'secondary' }}">
-                                    {{ $g->is_wali_kelas ? 'Walikelas' : 'Guru' }}
-                                </span>
-                            </td>
+                            <th>Nama</th>
+                            <th>Email</th>
+                            <th class="text-center">NIP</th>
+                            <th class="text-center">Role</th>
                             @if($currentAcademicYear)
-                                <td class="text-center">
-                                    @php($assignments = $g->activeWaliKelasAssignments ?? collect())
-                                    @if($assignments->count() > 0)
-                                        @foreach($assignments as $assignment)
-                                            <span class="badge bg-info me-1 mb-1">{{ $assignment->kelas->nama_kelas }}</span>
-                                        @endforeach
-                                        <br>
-                                        <small class="text-muted">{{ $assignments->count() }}/{{ \App\Models\WaliKelasAssignment::MAX_CLASSES_PER_TEACHER }} kelas</small>
-                                    @else
-                                        <span class="text-muted">Tidak ada kelas</span>
-                                    @endif
-                                </td>
+                                <th class="text-center">Kelas Diampu</th>
                             @endif
-                            <td class="text-center">
-                                <a href="{{ route('admin.guru.edit', $g->id) }}" class="btn btn-warning btn-sm" data-bs-toggle="tooltip" title="Edit Data">
-                                    <i class="fas fa-pencil-alt"></i>
-                                </a>
-                                {{-- Form ini akan di-submit oleh SweetAlert2 --}}
-                                <form action="{{ route('admin.guru.destroy', $g->id) }}" method="POST" class="d-inline" id="delete-form-{{ $g->id }}">
-                                    @csrf
-                                    @method('DELETE')
-                                    {{-- Tombol ini sekarang hanya memicu fungsi JS, bukan submit form langsung --}}
-                                    <button type="button" class="btn btn-danger btn-sm" onclick="deleteConfirm('{{ $g->id }}')" data-bs-toggle="tooltip" title="Hapus Data">
-                                        <i class="fas fa-trash-alt"></i>
-                                    </button>
-                                </form>
-                            </td>
+                            <th class="text-center" style="width: 130px;">Aksi</th>
                         </tr>
-                    @empty
-                        <tr>
-                            <td colspan="{{ $currentAcademicYear ? '6' : '5' }}" class="text-center py-4">
-                                <p class="mb-2">Tidak ada data guru yang ditemukan.</p>
-                                <div class="d-flex gap-2 justify-content-center">
-                                    <a href="{{ route('admin.guru.create') }}" class="btn btn-primary btn-sm">Tambah Guru Pertama</a>
-                                    <a href="{{ route('admin.guru.import.form') }}" class="btn btn-success btn-sm">Import dari Excel</a>
-                                </div>
-                            </td>
-                        </tr>
-                    @endforelse
-                </tbody>
-            </table>
+                    </thead>
+                    <tbody>
+                        @forelse ($guru as $g)
+                            <tr>
+                                <td class="fw-semibold">{{ $g->nama }}</td>
+                                <td class="text-muted">{{ $g->email }}</td>
+                                <td class="text-center"><code>{{ $g->nip }}</code></td>
+                                <td class="text-center">
+                                    <span class="badge {{ $g->is_wali_kelas ? 'bg-primary-subtle text-primary-emphasis' : 'bg-secondary-subtle text-secondary-emphasis' }}">
+                                        {{ $g->is_wali_kelas ? 'Wali Kelas' : 'Guru' }}
+                                    </span>
+                                </td>
+                                @if($currentAcademicYear)
+                                    <td class="text-center">
+                                        @php($assignments = $g->activeWaliKelasAssignments ?? collect())
+                                        @if($assignments->count() > 0)
+                                            <div class="d-flex flex-wrap justify-content-center gap-1 mb-1">
+                                                @foreach($assignments as $assignment)
+                                                    <span class="badge bg-info-subtle text-info-emphasis">{{ $assignment->kelas->nama_kelas }}</span>
+                                                @endforeach
+                                            </div>
+                                            <small class="text-muted ea-tabular-num">{{ $assignments->count() }}/{{ \App\Models\WaliKelasAssignment::MAX_CLASSES_PER_TEACHER }} kelas</small>
+                                        @else
+                                            <span class="text-muted small">Tidak ada kelas</span>
+                                        @endif
+                                    </td>
+                                @endif
+                                <td class="text-center">
+                                    <div class="d-inline-flex gap-1">
+                                        <a href="{{ route('admin.guru.edit', $g->id) }}" class="btn btn-outline-warning btn-sm" data-bs-toggle="tooltip" title="Edit Data" aria-label="Edit {{ $g->nama }}">
+                                            <i class="fas fa-pencil-alt" aria-hidden="true"></i>
+                                        </a>
+                                        <form action="{{ route('admin.guru.destroy', $g->id) }}" method="POST" class="d-inline" id="delete-form-{{ $g->id }}">
+                                            @csrf
+                                            @method('DELETE')
+                                            <button type="button" class="btn btn-outline-danger btn-sm" onclick="deleteConfirm('{{ $g->id }}')" data-bs-toggle="tooltip" title="Hapus Data" aria-label="Hapus {{ $g->nama }}">
+                                                <i class="fas fa-trash-alt" aria-hidden="true"></i>
+                                            </button>
+                                        </form>
+                                    </div>
+                                </td>
+                            </tr>
+                        @empty
+                            <tr>
+                                <td colspan="{{ $currentAcademicYear ? '6' : '5' }}">
+                                    <div class="ea-empty-state">
+                                        <div class="ea-empty-state-icon">
+                                            <i class="fas fa-chalkboard-teacher" aria-hidden="true"></i>
+                                        </div>
+                                        <div class="fw-semibold text-dark mb-1">Belum ada data guru</div>
+                                        <p class="small mb-3">Tambahkan guru secara manual atau import data dari Excel.</p>
+                                        <div class="d-flex gap-2 justify-content-center">
+                                            <a href="{{ route('admin.guru.create') }}" class="btn btn-primary btn-sm">Tambah Guru Pertama</a>
+                                            <a href="{{ route('admin.guru.import.form') }}" class="btn btn-outline-success btn-sm">Import Excel</a>
+                                        </div>
+                                    </div>
+                                </td>
+                            </tr>
+                        @endforelse
+                    </tbody>
+                </table>
+            </div>
         </div>
-
         @if ($guru->hasPages())
-        <div class="d-flex justify-content-center mt-4">
-            {{ $guru->links() }}
-        </div>
+            <div class="card-footer d-flex justify-content-center">
+                {{ $guru->links() }}
+            </div>
         @endif
     </div>
 </div>
 @endsection
 
-{{-- Menambahkan script khusus untuk halaman ini --}}
 @push('scripts')
 <script>
-    // Inisialisasi tooltip Bootstrap
-    var tooltipTriggerList = [].slice.call(document.querySelectorAll('[data-bs-toggle="tooltip"]'))
-    var tooltipList = tooltipTriggerList.map(function (tooltipTriggerEl) {
-      return new bootstrap.Tooltip(tooltipTriggerEl)
-    })
+    document.addEventListener('DOMContentLoaded', function() {
+        document.querySelectorAll('[data-bs-toggle="tooltip"]').forEach(function (el) {
+            new bootstrap.Tooltip(el);
+        });
+    });
 
-    // Fungsi untuk konfirmasi hapus menggunakan SweetAlert2
     function deleteConfirm(id) {
         Swal.fire({
-            title: 'Apakah Anda yakin?',
-            text: "Data yang dihapus tidak dapat dikembalikan!",
+            title: 'Hapus data guru?',
+            text: 'Data yang dihapus tidak dapat dikembalikan.',
             icon: 'warning',
             showCancelButton: true,
-            confirmButtonColor: '#3085d6',
-            cancelButtonColor: '#d33',
-            confirmButtonText: 'Ya, hapus!',
+            confirmButtonColor: '#DC2626',
+            cancelButtonColor: '#64748B',
+            confirmButtonText: 'Ya, hapus',
             cancelButtonText: 'Batal'
         }).then((result) => {
             if (result.isConfirmed) {
-                // Jika dikonfirmasi, submit form yang sesuai
                 document.getElementById('delete-form-' + id).submit();
             }
         });

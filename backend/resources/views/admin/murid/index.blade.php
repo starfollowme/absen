@@ -2,59 +2,36 @@
 @section('title', 'Manajemen Murid')
 
 @section('content')
-    <div class="container-fluid">
-        {{-- Header & Tombol Aksi --}}
-        <div class="d-flex justify-content-between align-items-center mb-3">
+    <div class="container-fluid px-0">
+        <div class="ea-page-header">
             <div>
-                <h3 class="mb-0">Manajemen Murid</h3>
-                <small class="text-muted">Total: {{ $totalMurid }} murid | Dengan Foto: {{ $muridWithPhoto }} | Tanpa Foto: {{ $muridWithoutPhoto }}</small>
+                <h2 class="ea-page-title">Manajemen Murid</h2>
+                <p class="ea-page-subtitle ea-tabular-num">
+                    Total: <strong>{{ $totalMurid }}</strong> murid • Dengan Foto: <strong>{{ $muridWithPhoto }}</strong> • Tanpa Foto: <strong>{{ $muridWithoutPhoto }}</strong>
+                </p>
             </div>
-            <div class="d-flex gap-2">
-                <a href="{{ route('admin.murid.create') }}" class="btn btn-primary">
-                    <i class="fas fa-user-plus me-1"></i> Tambah Murid
+            <div class="d-flex flex-wrap gap-2">
+                <a href="{{ route('admin.murid.export', request()->query()) }}" class="btn btn-outline-success">
+                    <i class="fas fa-download me-1" aria-hidden="true"></i> Export
                 </a>
                 <button type="button" class="btn btn-success" data-bs-toggle="modal" data-bs-target="#importExcelModal">
-                    <i class="fas fa-file-excel me-1"></i> Import Excel
+                    <i class="fas fa-file-excel me-1" aria-hidden="true"></i> Import Excel
                 </button>
-                <a href="{{ route('admin.murid.export', request()->query()) }}" class="btn btn-outline-success">
-                    <i class="fas fa-download me-1"></i> Export
+                <a href="{{ route('admin.murid.create') }}" class="btn btn-primary">
+                    <i class="fas fa-user-plus me-1" aria-hidden="true"></i> Tambah Murid
                 </a>
             </div>
         </div>
 
-        {{-- Flash Messages --}}
-        @if (session('success'))
-            <div class="alert alert-success alert-dismissible fade show" role="alert">
-                {{ session('success') }}
-                <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
-            </div>
-        @endif
-        @if (session('error'))
-            <div class="alert alert-danger alert-dismissible fade show" role="alert">
-                {{ session('error') }}
-                <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
-            </div>
-        @endif
-        @if (session('import_errors'))
-            <div class="alert alert-warning alert-dismissible fade show" role="alert">
-                <strong>Beberapa data gagal diimport:</strong>
-                <ul class="mb-0">
-                    @foreach (session('import_errors') as $error)
-                        <li>{{ $error }}</li>
-                    @endforeach
-                </ul>
-                <hr>
-                <p class="mb-0">
-                    <strong>Saran:</strong> Pastikan nama kelas sesuai dengan yang ada di sistem (perhatikan huruf kapital dan spasi).
-                </p>
-                <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
-            </div>
-        @endif
+        @include('partials.alerts')
 
         {{-- Filter & Pencarian --}}
         <div class="card mb-4">
             <div class="card-header">
-                <h6 class="mb-0"><i class="fas fa-filter me-1"></i> Filter & Pencarian</h6>
+                <span class="d-flex align-items-center gap-2">
+                    <i class="fas fa-filter text-primary" aria-hidden="true"></i>
+                    <span>Filter &amp; Pencarian</span>
+                </span>
             </div>
             <div class="card-body">
                 <form method="GET" action="{{ route('admin.murid.index') }}" class="row g-3">
@@ -116,40 +93,35 @@
                             <option value="50" {{ request('per_page') == '50' ? 'selected' : '' }}>50</option>
                         </select>
                     </div>
-                    <div class="col-md-6">
+                    <div class="col-md-4">
                         <label for="search" class="form-label">Pencarian</label>
-                        <input type="text" name="search" id="search" placeholder="Cari nama, NIS, atau kelas..."
-                               value="{{ request('search') }}" class="form-control form-control-sm">
+                        <input type="text" name="search" id="search" placeholder="Cari nama, NIS, atau kelas..." value="{{ request('search') }}" class="form-control form-control-sm">
                     </div>
                     <div class="col-md-3">
                         <label for="date_from" class="form-label">Tanggal Daftar Dari</label>
-                        <input type="date" name="date_from" id="date_from" value="{{ request('date_from') }}"
-                               class="form-control form-control-sm">
+                        <input type="date" name="date_from" id="date_from" value="{{ request('date_from') }}" class="form-control form-control-sm">
                     </div>
                     <div class="col-md-3">
                         <label for="date_to" class="form-label">Sampai</label>
-                        <input type="date" name="date_to" id="date_to" value="{{ request('date_to') }}"
-                               class="form-control form-control-sm">
+                        <input type="date" name="date_to" id="date_to" value="{{ request('date_to') }}" class="form-control form-control-sm">
                     </div>
-                    <div class="col-12">
+                    <div class="col-12 d-flex flex-wrap align-items-center gap-2">
                         <button type="submit" class="btn btn-primary btn-sm">
-                            <i class="fas fa-search me-1"></i> Filter
+                            <i class="fas fa-search me-1" aria-hidden="true"></i> Terapkan Filter
                         </button>
                         @if (request()->hasAny(['kelas_id', 'jurusan', 'tingkat', 'jenis_kelamin', 'has_photo', 'search', 'date_from', 'date_to']))
                             <a href="{{ route('admin.murid.index') }}" class="btn btn-outline-secondary btn-sm">
-                                <i class="fas fa-times me-1"></i> Reset
+                                <i class="fas fa-times me-1" aria-hidden="true"></i> Reset
                             </a>
                         @endif
-                        <div class="btn-group ms-2" role="group">
-                            <a href="{{ route('admin.murid.index', ['has_photo' => '0'] + request()->except(['has_photo'])) }}"
-                               class="btn btn-outline-warning btn-sm {{ request('has_photo') === '0' ? 'active' : '' }}">
-                                <i class="fas fa-image me-1"></i> Tanpa Foto ({{ $muridWithoutPhoto }})
-                            </a>
-                            <a href="{{ route('admin.murid.index', ['date_from' => now()->subDays(7)->format('Y-m-d')] + request()->except(['date_from', 'date_to'])) }}"
-                               class="btn btn-outline-info btn-sm">
-                                <i class="fas fa-calendar me-1"></i> Minggu Ini
-                            </a>
-                        </div>
+                        <a href="{{ route('admin.murid.index', ['has_photo' => '0'] + request()->except(['has_photo'])) }}"
+                           class="btn btn-outline-warning btn-sm {{ request('has_photo') === '0' ? 'active' : '' }}">
+                            <i class="fas fa-image me-1" aria-hidden="true"></i> Tanpa Foto ({{ $muridWithoutPhoto }})
+                        </a>
+                        <a href="{{ route('admin.murid.index', ['date_from' => now()->subDays(7)->format('Y-m-d')] + request()->except(['date_from', 'date_to'])) }}"
+                           class="btn btn-outline-info btn-sm">
+                            <i class="fas fa-calendar me-1" aria-hidden="true"></i> Minggu Ini
+                        </a>
                     </div>
                 </form>
             </div>
@@ -158,46 +130,43 @@
         {{-- Tabel Data Murid --}}
         <div class="card">
             <div class="card-header d-flex justify-content-between align-items-center">
-                <h6 class="mb-0">Data Murid ({{ $murid->total() }} dari {{ $totalMurid }})</h6>
-                <div class="d-flex gap-2">
-                    <div class="btn-group" role="group">
-                        <button type="button" class="btn btn-outline-secondary btn-sm dropdown-toggle"
-                                data-bs-toggle="dropdown">
-                            <i class="fas fa-sort me-1"></i>
-                            Urutkan:
-                            @switch(request('sort_by', 'nama'))
-                                @case('nis') NIS @break
-                                @case('kelas') Kelas @break
-                                @case('created_at') Tanggal Daftar @break
-                                @default Nama
-                            @endswitch
-                        </button>
-                        <ul class="dropdown-menu">
-                            <li><a class="dropdown-item {{ request('sort_by', 'nama') === 'nama' ? 'active' : '' }}" href="{{ route('admin.murid.index', ['sort_by' => 'nama', 'sort_order' => request('sort_order', 'asc')] + request()->except(['sort_by'])) }}"> <i class="fas fa-user me-2"></i> Nama </a></li>
-                            <li><a class="dropdown-item {{ request('sort_by') === 'nis' ? 'active' : '' }}" href="{{ route('admin.murid.index', ['sort_by' => 'nis', 'sort_order' => request('sort_order', 'asc')] + request()->except(['sort_by'])) }}"> <i class="fas fa-id-card me-2"></i> NIS </a></li>
-                            <li><a class="dropdown-item {{ request('sort_by') === 'kelas' ? 'active' : '' }}" href="{{ route('admin.murid.index', ['sort_by' => 'kelas', 'sort_order' => request('sort_order', 'asc')] + request()->except(['sort_by'])) }}"> <i class="fas fa-school me-2"></i> Kelas </a></li>
-                            <li><a class="dropdown-item {{ request('sort_by') === 'created_at' ? 'active' : '' }}" href="{{ route('admin.murid.index', ['sort_by' => 'created_at', 'sort_order' => request('sort_order', 'asc')] + request()->except(['sort_by'])) }}"> <i class="fas fa-calendar me-2"></i> Tanggal Daftar </a></li>
-                            <li><hr class="dropdown-divider"></li>
-                            <li><a class="dropdown-item {{ request('sort_order', 'asc') === 'asc' ? 'active' : '' }}" href="{{ route('admin.murid.index', ['sort_order' => 'asc'] + request()->except(['sort_order'])) }}"> <i class="fas fa-sort-alpha-down me-2"></i> A-Z / Terkecil </a></li>
-                            <li><a class="dropdown-item {{ request('sort_order') === 'desc' ? 'active' : '' }}" href="{{ route('admin.murid.index', ['sort_order' => 'desc'] + request()->except(['sort_order'])) }}"> <i class="fas fa-sort-alpha-up me-2"></i> Z-A / Terbesar </a></li>
-                        </ul>
-                    </div>
+                <h3 class="h6 mb-0 fw-bold ea-tabular-num">Data Murid ({{ $murid->total() }} dari {{ $totalMurid }})</h3>
+                <div class="btn-group" role="group">
+                    <button type="button" class="btn btn-outline-secondary btn-sm dropdown-toggle" data-bs-toggle="dropdown">
+                        <i class="fas fa-sort me-1" aria-hidden="true"></i>
+                        Urutkan:
+                        @switch(request('sort_by', 'nama'))
+                            @case('nis') NIS @break
+                            @case('kelas') Kelas @break
+                            @case('created_at') Tanggal Daftar @break
+                            @default Nama
+                        @endswitch
+                    </button>
+                    <ul class="dropdown-menu dropdown-menu-end">
+                        <li><a class="dropdown-item {{ request('sort_by', 'nama') === 'nama' ? 'active' : '' }}" href="{{ route('admin.murid.index', ['sort_by' => 'nama', 'sort_order' => request('sort_order', 'asc')] + request()->except(['sort_by'])) }}"><i class="fas fa-user me-2" aria-hidden="true"></i> Nama</a></li>
+                        <li><a class="dropdown-item {{ request('sort_by') === 'nis' ? 'active' : '' }}" href="{{ route('admin.murid.index', ['sort_by' => 'nis', 'sort_order' => request('sort_order', 'asc')] + request()->except(['sort_by'])) }}"><i class="fas fa-id-card me-2" aria-hidden="true"></i> NIS</a></li>
+                        <li><a class="dropdown-item {{ request('sort_by') === 'kelas' ? 'active' : '' }}" href="{{ route('admin.murid.index', ['sort_by' => 'kelas', 'sort_order' => request('sort_order', 'asc')] + request()->except(['sort_by'])) }}"><i class="fas fa-school me-2" aria-hidden="true"></i> Kelas</a></li>
+                        <li><a class="dropdown-item {{ request('sort_by') === 'created_at' ? 'active' : '' }}" href="{{ route('admin.murid.index', ['sort_by' => 'created_at', 'sort_order' => request('sort_order', 'asc')] + request()->except(['sort_by'])) }}"><i class="fas fa-calendar me-2" aria-hidden="true"></i> Tanggal Daftar</a></li>
+                        <li><hr class="dropdown-divider"></li>
+                        <li><a class="dropdown-item {{ request('sort_order', 'asc') === 'asc' ? 'active' : '' }}" href="{{ route('admin.murid.index', ['sort_order' => 'asc'] + request()->except(['sort_order'])) }}"><i class="fas fa-sort-alpha-down me-2" aria-hidden="true"></i> A–Z / Terkecil</a></li>
+                        <li><a class="dropdown-item {{ request('sort_order') === 'desc' ? 'active' : '' }}" href="{{ route('admin.murid.index', ['sort_order' => 'desc'] + request()->except(['sort_order'])) }}"><i class="fas fa-sort-alpha-up me-2" aria-hidden="true"></i> Z–A / Terbesar</a></li>
+                    </ul>
                 </div>
             </div>
             <div class="card-body p-0">
                 <div class="table-responsive">
-                    <table class="table table-striped mb-0">
-                        <thead class="table-light">
+                    <table class="table table-hover align-middle mb-0">
+                        <thead>
                             <tr>
-                                <th width="50">No</th>
-                                <th width="60">Foto</th>
+                                <th style="width: 54px;">No</th>
+                                <th style="width: 64px;">Foto</th>
                                 <th>NIS</th>
                                 <th>Nama</th>
                                 <th>JK</th>
                                 <th>Kelas</th>
                                 <th>Jurusan</th>
-                                <th width="120">Tgl Daftar</th>
-                                <th width="150">Aksi</th>
+                                <th>Tgl Daftar</th>
+                                <th class="text-center" style="width: 140px;">Aksi</th>
                             </tr>
                         </thead>
                         <tbody>
@@ -206,55 +175,53 @@
                                     <td class="text-center">{{ ($murid->currentPage() - 1) * $murid->perPage() + $loop->iteration }}</td>
                                     <td class="text-center">
                                         @if($m->gambar)
-                                            <img src="{{ Storage::url($m->gambar) }}" alt="{{ $m->nama }}"
-                                                 class="rounded-circle" width="40" height="40"
-                                                 data-bs-toggle="tooltip" data-bs-placement="top" title="{{ $m->nama }}">
+                                            <img src="{{ Storage::url($m->gambar) }}" alt="{{ $m->nama }}" class="rounded-circle object-fit-cover border" width="40" height="40" data-bs-toggle="tooltip" title="{{ $m->nama }}">
                                         @else
-                                            <div class="bg-secondary rounded-circle d-flex align-items-center justify-content-center"
-                                                 style="width: 40px; height: 40px;" data-bs-toggle="tooltip"
-                                                 data-bs-placement="top" title="Belum ada foto">
-                                                <i class="fas fa-user text-white"></i>
+                                            <div class="bg-secondary-subtle text-secondary rounded-circle d-inline-flex align-items-center justify-content-center" style="width: 40px; height: 40px;" data-bs-toggle="tooltip" title="Belum ada foto">
+                                                <i class="fas fa-user" aria-hidden="true"></i>
                                             </div>
                                         @endif
                                     </td>
-                                    <td><code class="text-primary">{{ $m->nis }}</code></td>
-                                    <td><strong>{{ $m->nama }}</strong></td>
+                                    <td><code>{{ $m->nis }}</code></td>
+                                    <td class="fw-semibold">{{ $m->nama }}</td>
                                     <td>
                                         @if($m->jenis_kelamin)
                                             @php $isLaki = $m->jenis_kelamin === 'Laki-laki'; @endphp
-                                            <span class="badge {{ $isLaki ? 'bg-primary' : 'bg-danger' }}">{{ $isLaki ? 'L' : 'P' }}</span>
+                                            <span class="badge {{ $isLaki ? 'bg-primary-subtle text-primary-emphasis' : 'bg-danger-subtle text-danger-emphasis' }}">
+                                                {{ $isLaki ? 'L' : 'P' }}
+                                            </span>
                                             <small class="text-muted d-block">{{ $m->jenis_kelamin }}</small>
                                         @else
                                             <span class="text-muted">-</span>
                                         @endif
                                     </td>
                                     <td>
-                                        <span class="badge bg-info">{{ $m->kelas?->nama_kelas ?? 'Tidak ada kelas' }}</span>
+                                        <span class="badge bg-info-subtle text-info-emphasis">{{ $m->kelas?->nama_kelas ?? 'Tidak ada kelas' }}</span>
                                         @if($m->kelas?->tingkat)
-                                            <small class="text-muted d-block">{{ $m->kelas->tingkat }}</small>
+                                            <small class="text-muted d-block">Tingkat {{ $m->kelas->tingkat }}</small>
                                         @endif
                                     </td>
                                     <td>
-                                        <span class="badge bg-success">{{ $m->kelas?->jurusan ?? '-' }}</span>
+                                        <span class="badge bg-success-subtle text-success-emphasis">{{ $m->kelas?->jurusan ?? '-' }}</span>
                                     </td>
-                                    <td class="text-muted">
+                                    <td class="text-muted ea-tabular">
                                         <small>{{ $m->created_at->format('d/m/Y') }}</small>
                                         <br>
                                         <small>{{ $m->created_at->format('H:i') }}</small>
                                     </td>
-                                    <td>
-                                        <div class="btn-group" role="group">
-                                            <a href="{{ route('admin.murid.show', $m) }}" class="btn btn-sm btn-info" data-bs-toggle="tooltip" title="Lihat Detail">
-                                                <i class="fas fa-eye"></i>
+                                    <td class="text-center">
+                                        <div class="d-inline-flex gap-1">
+                                            <a href="{{ route('admin.murid.show', $m) }}" class="btn btn-sm btn-outline-info" data-bs-toggle="tooltip" title="Lihat Detail" aria-label="Detail {{ $m->nama }}">
+                                                <i class="fas fa-eye" aria-hidden="true"></i>
                                             </a>
-                                            <a href="{{ route('admin.murid.edit', $m) }}" class="btn btn-sm btn-warning" data-bs-toggle="tooltip" title="Edit">
-                                                <i class="fas fa-edit"></i>
+                                            <a href="{{ route('admin.murid.edit', $m) }}" class="btn btn-sm btn-outline-warning" data-bs-toggle="tooltip" title="Edit" aria-label="Edit {{ $m->nama }}">
+                                                <i class="fas fa-edit" aria-hidden="true"></i>
                                             </a>
-                                            <form action="{{ route('admin.murid.destroy', $m) }}" method="POST" class="d-inline" onsubmit="return false;">
+                                            <form action="{{ route('admin.murid.destroy', $m) }}" method="POST" class="d-inline delete-murid-form" data-nama="{{ $m->nama }}" data-nis="{{ $m->nis }}">
                                                 @csrf
                                                 @method('DELETE')
-                                                <button type="submit" class="btn btn-sm btn-danger" data-bs-toggle="tooltip" title="Hapus">
-                                                    <i class="fas fa-trash"></i>
+                                                <button type="submit" class="btn btn-sm btn-outline-danger" data-bs-toggle="tooltip" title="Hapus" aria-label="Hapus {{ $m->nama }}">
+                                                    <i class="fas fa-trash" aria-hidden="true"></i>
                                                 </button>
                                             </form>
                                         </div>
@@ -262,14 +229,19 @@
                                 </tr>
                             @empty
                                 <tr>
-                                    <td colspan="9" class="text-center py-4">
-                                        <i class="fas fa-users fa-3x text-muted mb-3"></i>
-                                        <p class="text-muted">Belum ada data murid</p>
-                                        @if(request()->hasAny(['search', 'kelas_id', 'jurusan', 'tingkat']))
-                                            <a href="{{ route('admin.murid.index') }}" class="btn btn-sm btn-outline-primary">
-                                                <i class="fas fa-times me-1"></i> Reset Filter
-                                            </a>
-                                        @endif
+                                    <td colspan="9">
+                                        <div class="ea-empty-state">
+                                            <div class="ea-empty-state-icon">
+                                                <i class="fas fa-users" aria-hidden="true"></i>
+                                            </div>
+                                            <div class="fw-semibold text-dark mb-1">Belum ada data murid</div>
+                                            <p class="small mb-2">Tambahkan data murid atau sesuaikan filter pencarian.</p>
+                                            @if(request()->hasAny(['search', 'kelas_id', 'jurusan', 'tingkat']))
+                                                <a href="{{ route('admin.murid.index') }}" class="btn btn-sm btn-outline-primary">
+                                                    <i class="fas fa-times me-1" aria-hidden="true"></i> Reset Filter
+                                                </a>
+                                            @endif
+                                        </div>
                                     </td>
                                 </tr>
                             @endforelse
@@ -278,54 +250,54 @@
                 </div>
             </div>
             @if ($murid->hasPages())
-                <div class="card-footer">
+                <div class="card-footer d-flex justify-content-center">
                     {{ $murid->links() }}
                 </div>
             @endif
         </div>
     </div>
 
+    {{-- Modal Import Excel --}}
     <div class="modal fade" id="importExcelModal" tabindex="-1" aria-labelledby="importExcelModalLabel" aria-hidden="true">
         <div class="modal-dialog modal-lg">
             <div class="modal-content">
                 <div class="modal-header">
-                    <h5 class="modal-title" id="importExcelModalLabel">Import Data Murid</h5>
-                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                    <h5 class="modal-title fw-bold" id="importExcelModalLabel">Import Data Murid</h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Tutup"></button>
                 </div>
                 <div class="modal-body">
                     <ul class="nav nav-tabs" id="importTab" role="tablist">
                         <li class="nav-item" role="presentation">
                             <button class="nav-link active" id="format-tab" data-bs-toggle="tab" data-bs-target="#format-pane" type="button" role="tab" aria-controls="format-pane" aria-selected="true">
-                                <i class="fas fa-info-circle me-1"></i> Contoh & Panduan
+                                <i class="fas fa-info-circle me-1" aria-hidden="true"></i> Contoh &amp; Panduan
                             </button>
                         </li>
                         <li class="nav-item" role="presentation">
                             <button class="nav-link" id="import-tab" data-bs-toggle="tab" data-bs-target="#import-pane" type="button" role="tab" aria-controls="import-pane" aria-selected="false">
-                                <i class="fas fa-upload me-1"></i> Form Import
+                                <i class="fas fa-upload me-1" aria-hidden="true"></i> Form Import
                             </button>
                         </li>
                     </ul>
                     <div class="tab-content pt-3" id="importTabContent">
-                        {{-- Tab: Panduan --}}
                         <div class="tab-pane fade show active" id="format-pane" role="tabpanel" aria-labelledby="format-tab" tabindex="0">
-                            <div class="d-flex justify-content-between align-items-center mb-3">
-                                <div>
+                            <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+                                <div class="d-flex gap-2">
                                     <a href="{{ route('admin.murid.download-template') }}" class="btn btn-outline-primary btn-sm">
-                                        <i class="fas fa-download me-1"></i> Download Template
+                                        <i class="fas fa-download me-1" aria-hidden="true"></i> Download Template
                                     </a>
-                                    <a href="{{ route('admin.kelas.import.form') }}" class="btn btn-outline-secondary btn-sm ms-2">
-                                        <i class="fas fa-school me-1"></i> Kelola/Import Kelas
+                                    <a href="{{ route('admin.kelas.import.form') }}" class="btn btn-outline-secondary btn-sm">
+                                        <i class="fas fa-school me-1" aria-hidden="true"></i> Kelola/Import Kelas
                                     </a>
                                 </div>
                                 <small class="text-muted">Didukung: .xlsx, .xls, .csv • Maks 4 MB</small>
                             </div>
                             <div class="row g-3">
                                 <div class="col-md-7">
-                                    <p><strong>Contoh Format Tabel:</strong></p>
+                                    <p class="fw-semibold small mb-2">Contoh Format Tabel:</p>
                                     <div class="table-responsive border rounded">
                                         <table class="table table-sm mb-0">
-                                            <thead class="table-light">
-                                                <tr><th>nis</th><th>nama</th><th>kelas</th><th>jenis_kelamin (opsional)</th></tr>
+                                            <thead>
+                                                <tr><th>nis</th><th>nama</th><th>kelas</th><th>jenis_kelamin</th></tr>
                                             </thead>
                                             <tbody>
                                                 <tr><td>2306518551</td><td>Budi Santoso</td><td>12 RPL 1</td><td>Laki-laki</td></tr>
@@ -336,27 +308,27 @@
                                     </div>
                                 </div>
                                 <div class="col-md-5">
-                                    <div class="alert alert-info">
-                                        <h6 class="alert-heading mb-2">Syarat Kolom</h6>
-                                        <ul class="mb-0 small">
-                                            <li><strong>nis</strong>: wajib, angka 7–20 digit</li>
+                                    <div class="alert alert-info mb-2">
+                                        <h6 class="alert-heading fw-bold small mb-2">Syarat Kolom</h6>
+                                        <ul class="mb-0 small ps-3">
+                                            <li><strong>nis</strong>: wajib, 7–20 digit</li>
                                             <li><strong>nama</strong>: wajib</li>
-                                            <li><strong>kelas</strong> atau <strong>kelas_id</strong>: wajib</li>
-                                            <li><strong>jenis_kelamin</strong>: opsional (nilai: <em>Laki-laki</em> atau <em>Perempuan</em>)</li>
+                                            <li><strong>kelas</strong> / <strong>kelas_id</strong>: wajib</li>
+                                            <li><strong>jenis_kelamin</strong>: opsional</li>
                                         </ul>
                                     </div>
-                                    <div class="alert alert-warning mb-2">
-                                        <h6 class="alert-heading mb-2">Tips</h6>
-                                        <ul class="mb-0 small">
-                                            <li>Pastikan nama kelas sudah ada di sistem.</li>
-                                            <li>Jika kolom `kelas_id` ada, sistem akan memprioritaskannya.</li>
+                                    <div class="alert alert-warning mb-0">
+                                        <h6 class="alert-heading fw-bold small mb-2">Tips</h6>
+                                        <ul class="mb-0 small ps-3">
+                                            <li>Pastikan nama kelas sudah terdaftar.</li>
+                                            <li>Kolom <code>kelas_id</code> diprioritaskan jika ada.</li>
                                         </ul>
                                     </div>
                                 </div>
                             </div>
                             <div class="mt-3">
                                 <details>
-                                    <summary class="mb-2"><strong>Daftar kelas tersedia (tahun ajaran aktif)</strong></summary>
+                                    <summary class="mb-2 fw-semibold small">Daftar kelas tersedia (tahun ajaran aktif)</summary>
                                     <div class="d-flex flex-wrap gap-2">
                                         @foreach($kelasList->pluck('nama_kelas') as $nm)
                                             <span class="badge bg-light text-dark border">{{ $nm }}</span>
@@ -365,7 +337,6 @@
                                 </details>
                             </div>
                         </div>
-                        {{-- Tab: Form Import --}}
                         <div class="tab-pane fade" id="import-pane" role="tabpanel" aria-labelledby="import-tab" tabindex="0">
                             <form action="{{ route('admin.murid.import-excel') }}" method="POST" enctype="multipart/form-data" id="importForm">
                                 @csrf
@@ -380,13 +351,13 @@
                                         <option value="skip">Lewati data duplikat</option>
                                         <option value="update">Perbarui data yang ada</option>
                                     </select>
-                                    <div class="form-text">Pilih aksi yang akan diambil saat NIS duplikat terdeteksi.</div>
+                                    <div class="form-text">Pilih aksi yang diambil saat NIS duplikat terdeteksi.</div>
                                 </div>
-                                <div class="d-flex justify-content-end">
-                                    <button type="button" class="btn btn-secondary me-2" data-bs-dismiss="modal">Batal</button>
+                                <div class="d-flex justify-content-end gap-2">
+                                    <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Batal</button>
                                     <button type="submit" class="btn btn-success" id="btnImport">
                                         <span class="spinner-border spinner-border-sm me-2 d-none" id="spinnerImport" role="status" aria-hidden="true"></span>
-                                        <i class="fas fa-upload me-1"></i> Import
+                                        <i class="fas fa-upload me-1" aria-hidden="true"></i> Import
                                     </button>
                                 </div>
                             </form>
@@ -401,59 +372,35 @@
 @push('scripts')
 <script>
     document.addEventListener('DOMContentLoaded', function() {
-        // Inisialisasi Tooltips
-        const tooltipTriggerList = [].slice.call(document.querySelectorAll('[data-bs-toggle="tooltip"]'));
-        tooltipTriggerList.map(function (tooltipTriggerEl) {
-            return new bootstrap.Tooltip(tooltipTriggerEl);
+        document.querySelectorAll('[data-bs-toggle="tooltip"]').forEach(function (el) {
+            new bootstrap.Tooltip(el);
         });
 
-        // Tutup otomatis notifikasi sukses
-        document.querySelectorAll('.alert-success').forEach(function(alert) {
-            setTimeout(() => {
-                new bootstrap.Alert(alert).close();
-            }, 5000);
-        });
-
-        // Submit otomatis form filter
         document.querySelectorAll('#kelas_id, #jurusan, #tingkat, #jenis_kelamin, #has_photo, #per_page').forEach(function(select) {
             select.addEventListener('change', function() {
                 this.form.submit();
             });
         });
 
-        // Debounce untuk input pencarian
         const searchInput = document.getElementById('search');
-        let searchTimeout;
         if (searchInput) {
-            searchInput.addEventListener('keyup', function(e) {
-                clearTimeout(searchTimeout);
+            searchInput.addEventListener('keydown', function(e) {
                 if (e.key === 'Enter') {
                     this.form.submit();
-                    return;
                 }
-                searchTimeout = setTimeout(() => {
-                    // Aktifkan baris di bawah untuk auto-search
-                    // this.form.submit();
-                }, 750);
             });
         }
 
-        // Konfirmasi Hapus yang lebih informatif
-        document.querySelectorAll('form[action*="destroy"] button[type="submit"]').forEach(function(button) {
-            button.closest('form').addEventListener('submit', function(e) {
-                e.preventDefault();
-                const form = this;
-                const row = button.closest('tr');
-                const nama = row.querySelector('td:nth-child(4) strong')?.textContent || 'murid ini';
-                const nis = row.querySelector('td:nth-child(3) code')?.textContent || '';
-
-                if (confirm(`Apakah Anda yakin ingin menghapus murid ${nama} (${nis})?\nData yang terhapus tidak dapat dikembalikan.`)) {
-                    form.submit();
+        document.querySelectorAll('.delete-murid-form').forEach(function(form) {
+            form.addEventListener('submit', function(e) {
+                const nama = form.dataset.nama || 'murid ini';
+                const nis = form.dataset.nis || '';
+                if (!confirm(`Apakah Anda yakin ingin menghapus murid ${nama} (${nis})?\nData yang terhapus tidak dapat dikembalikan.`)) {
+                    e.preventDefault();
                 }
             });
         });
 
-        // Tampilkan spinner saat proses impor
         const importForm = document.getElementById('importForm');
         if (importForm) {
             importForm.addEventListener('submit', function() {
@@ -462,7 +409,8 @@
                 if (btn && spn) {
                     spn.classList.remove('d-none');
                     btn.setAttribute('disabled', 'disabled');
-                    btn.querySelector('i').classList.add('d-none');
+                    const icon = btn.querySelector('i');
+                    if (icon) icon.classList.add('d-none');
                 }
             });
         }

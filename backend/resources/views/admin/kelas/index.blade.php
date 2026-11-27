@@ -2,35 +2,85 @@
 @section('title', 'Manajemen Kelas')
 
 @section('content')
-    <div class="container-fluid">
-        <div class="d-flex justify-content-between align-items-center mb-3">
-            <h3 class="mb-0">Manajemen Kelas</h3>
-            <div class="d-flex gap-2">
+    <div class="container-fluid px-0">
+        <div class="ea-page-header">
+            <div>
+                <h2 class="ea-page-title">Manajemen Kelas</h2>
+                <p class="ea-page-subtitle">Kelola rombongan belajar, tingkat, jurusan, dan wali kelas</p>
+            </div>
+            <div class="d-flex flex-wrap gap-2">
+                <a href="{{ route('admin.kelas.export') }}{{ request()->getQueryString() ? '?' . request()->getQueryString() : '' }}" class="btn btn-outline-success">
+                    <i class="fas fa-file-excel me-1" aria-hidden="true"></i> Export Excel
+                </a>
                 <a href="{{ route('admin.kelas.import.form') }}" class="btn btn-success">
-                    <i class="fas fa-file-import me-1"></i> Import Excel
+                    <i class="fas fa-file-import me-1" aria-hidden="true"></i> Import Excel
                 </a>
                 <a href="{{ route('admin.kelas.create') }}" class="btn btn-primary">
-                    <i class="fas fa-plus me-1"></i> Tambah Kelas
+                    <i class="fas fa-plus me-1" aria-hidden="true"></i> Tambah Kelas
                 </a>
             </div>
         </div>
 
-        {{-- Flash Message --}}
-        @if (session('success'))
-            <div class="alert alert-success">{{ session('success') }}</div>
-        @endif
-        @if (session('error'))
-            <div class="alert alert-danger">{{ session('error') }}</div>
-        @endif
+        @include('partials.alerts')
 
-        {{-- Filter Form --}}
+        {{-- Mini KPI Strip --}}
+        <div class="row g-3 mb-4">
+            <div class="col-md-3 col-sm-6">
+                <div class="ea-stat-card d-flex align-items-center gap-3">
+                    <div class="ea-stat-icon bg-primary-subtle text-primary">
+                        <i class="fas fa-school" aria-hidden="true"></i>
+                    </div>
+                    <div>
+                        <div class="ea-stat-label">Total Kelas</div>
+                        <div class="ea-stat-value">{{ $kelas->total() }}</div>
+                    </div>
+                </div>
+            </div>
+            <div class="col-md-3 col-sm-6">
+                <div class="ea-stat-card d-flex align-items-center gap-3">
+                    <div class="ea-stat-icon bg-success-subtle text-success">
+                        <i class="fas fa-layer-group" aria-hidden="true"></i>
+                    </div>
+                    <div>
+                        <div class="ea-stat-label">Tingkat</div>
+                        <div class="ea-stat-value">{{ $tingkatList->count() }}</div>
+                    </div>
+                </div>
+            </div>
+            <div class="col-md-3 col-sm-6">
+                <div class="ea-stat-card d-flex align-items-center gap-3">
+                    <div class="ea-stat-icon bg-info-subtle text-info">
+                        <i class="fas fa-user-graduate" aria-hidden="true"></i>
+                    </div>
+                    <div>
+                        <div class="ea-stat-label">Murid (Halaman Ini)</div>
+                        <div class="ea-stat-value">{{ $kelas->sum(fn($k) => $k->murid->count()) }}</div>
+                    </div>
+                </div>
+            </div>
+            <div class="col-md-3 col-sm-6">
+                @php
+                    $tanpaWaliCount = $kelas->filter(fn($k) => !$k->getCurrentWaliKelas())->count();
+                @endphp
+                <div class="ea-stat-card d-flex align-items-center gap-3">
+                    <div class="ea-stat-icon bg-warning-subtle text-warning">
+                        <i class="fas fa-user-tie" aria-hidden="true"></i>
+                    </div>
+                    <div>
+                        <div class="ea-stat-label">Tanpa Wali Kelas</div>
+                        <div class="ea-stat-value">{{ $tanpaWaliCount }}</div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        {{-- Filter Card --}}
         <div class="card mb-4">
             <div class="card-body">
-                <form method="GET" action="{{ route('admin.kelas.index') }}" class="row g-3 align-items-center">
-                    {{-- Filter Tingkat --}}
-                    <div class="col-auto">
-                        <label class="form-label">Tingkat:</label>
-                        <select name="tingkat" onchange="this.form.submit()" class="form-select">
+                <form method="GET" action="{{ route('admin.kelas.index') }}" class="row g-3 align-items-end">
+                    <div class="col-md-3">
+                        <label for="tingkat" class="form-label">Tingkat</label>
+                        <select id="tingkat" name="tingkat" onchange="this.form.submit()" class="form-select">
                             <option value="">Semua Tingkat</option>
                             @foreach ($tingkatList as $tingkat)
                                 <option value="{{ $tingkat }}" {{ request('tingkat') == $tingkat ? 'selected' : '' }}>
@@ -40,10 +90,9 @@
                         </select>
                     </div>
 
-                    {{-- Filter Jurusan --}}
-                    <div class="col-auto">
-                        <label class="form-label">Jurusan:</label>
-                        <select name="jurusan" onchange="this.form.submit()" class="form-select">
+                    <div class="col-md-3">
+                        <label for="jurusan" class="form-label">Jurusan</label>
+                        <select id="jurusan" name="jurusan" onchange="this.form.submit()" class="form-select">
                             <option value="">Semua Jurusan</option>
                             @php
                                 $jurusanList = $kelas->pluck('jurusan')->filter()->unique()->sort();
@@ -56,140 +105,104 @@
                         </select>
                     </div>
 
-                    {{-- Search --}}
-                    <div class="col-auto">
-                        <label class="form-label">Cari:</label>
+                    <div class="col-md-4">
+                        <label for="search" class="form-label">Cari Kelas</label>
                         <div class="input-group">
-                            <input type="text" name="search" placeholder="Nama kelas..." value="{{ request('search') }}"
-                                class="form-control">
-                            <button type="submit" class="btn btn-secondary">
-                                <i class="fas fa-search"></i>
+                            <input id="search" type="text" name="search" placeholder="Nama kelas..." value="{{ request('search') }}" class="form-control">
+                            <button type="submit" class="btn btn-primary" aria-label="Cari kelas">
+                                <i class="fas fa-search" aria-hidden="true"></i>
                             </button>
                         </div>
                     </div>
 
-                    {{-- Reset --}}
                     @if (request()->hasAny(['tingkat', 'jurusan', 'search']))
-                        <div class="col-auto">
-                            <label class="form-label">&nbsp;</label>
-                            <div>
-                                <a href="{{ route('admin.kelas.index') }}" class="btn btn-outline-danger">
-                                    <i class="fas fa-times me-1"></i> Reset Filter
-                                </a>
-                            </div>
-                        </div>
-                    @endif
-
-                    {{-- Export --}}
-                    <div class="col-auto ms-auto">
-                        <label class="form-label">&nbsp;</label>
-                        <div>
-                            <a href="{{ route('admin.kelas.export') }}{{ request()->getQueryString() ? '?' . request()->getQueryString() : '' }}" class="btn btn-outline-success">
-                                <i class="fas fa-file-excel me-1"></i> Export Excel
+                        <div class="col-md-2">
+                            <a href="{{ route('admin.kelas.index') }}" class="btn btn-outline-danger w-100">
+                                <i class="fas fa-times me-1" aria-hidden="true"></i> Reset
                             </a>
                         </div>
-                    </div>
+                    @endif
                 </form>
-
-                {{-- Stats --}}
-                <div class="row mt-3 pt-3 border-top">
-                    <div class="col-md-3">
-                        <div class="text-center">
-                            <h5 class="text-primary mb-0">{{ $kelas->total() }}</h5>
-                            <small class="text-muted">Total Kelas</small>
-                        </div>
-                    </div>
-                    <div class="col-md-3">
-                        <div class="text-center">
-                            <h5 class="text-success mb-0">{{ $tingkatList->count() }}</h5>
-                            <small class="text-muted">Tingkat</small>
-                        </div>
-                    </div>
-                    <div class="col-md-3">
-                        <div class="text-center">
-                            <h5 class="text-info mb-0">{{ $kelas->sum(function($k) { return $k->murid->count(); }) }}</h5>
-                            <small class="text-muted">Total Murid</small>
-                        </div>
-                    </div>
-                    <div class="col-md-3">
-                        <div class="text-center">
-                            <h5 class="text-warning mb-0">{{ $kelas->filter(function($k) { 
-                                $currentWaliKelas = $k->getCurrentWaliKelas();
-                                return !$currentWaliKelas;
-                            })->count() }}</h5>
-                            <small class="text-muted">Tanpa Wali Kelas</small>
-                        </div>
-                    </div>
-                </div>
             </div>
         </div>
 
         {{-- Table Kelas --}}
         <div class="card">
+            <div class="card-header d-flex justify-content-between align-items-center">
+                <h3 class="h6 mb-0 fw-bold">Daftar Kelas</h3>
+                <span class="badge bg-secondary-subtle text-secondary-emphasis ea-tabular-num">{{ $kelas->total() }} kelas</span>
+            </div>
             <div class="card-body p-0">
                 <div class="table-responsive">
-                    <table class="table table-striped mb-0">
+                    <table class="table table-hover align-middle mb-0">
                         <thead>
                             <tr>
-                                <th>No</th>
+                                <th style="width: 60px;">No</th>
                                 <th>Nama Kelas</th>
-<th>Tingkat</th>
+                                <th>Tingkat</th>
                                 <th>Jurusan</th>
                                 <th>Wali Kelas</th>
                                 <th>Jumlah Murid</th>
                                 <th>Tahun Ajaran</th>
-                                <th>Aksi</th>
+                                <th class="text-center" style="width: 140px;">Aksi</th>
                             </tr>
                         </thead>
                         <tbody>
                             @forelse($kelas as $k)
                                 <tr>
                                     <td>{{ ($kelas->currentPage() - 1) * $kelas->perPage() + $loop->iteration }}</td>
-                                    <td>
-                                        <strong>{{ $k->nama_kelas }}</strong>
-                                    </td>
+                                    <td class="fw-semibold">{{ $k->nama_kelas }}</td>
                                     <td>{{ $k->tingkat ?? '-' }}</td>
-                                    <td>{{ $k->jurusan ?? '-' }}</td>
                                     <td>
-                                        @php
-                                            $currentWaliKelas = $k->getCurrentWaliKelas();
-                                        @endphp
+                                        @if($k->jurusan)
+                                            <span class="badge bg-light text-dark border">{{ $k->jurusan }}</span>
+                                        @else
+                                            <span class="text-muted">-</span>
+                                        @endif
+                                    </td>
+                                    <td>
+                                        @php $currentWaliKelas = $k->getCurrentWaliKelas(); @endphp
                                         @if($currentWaliKelas)
                                             {{ $currentWaliKelas->nama ?? $currentWaliKelas->name }}
                                         @else
-                                            <span class="text-muted">Belum ditentukan</span>
+                                            <span class="text-muted small">Belum ditentukan</span>
                                         @endif
                                     </td>
                                     <td>
-                                        <span class="badge bg-primary">{{ $k->murid->count() }} murid</span>
+                                        <span class="badge bg-primary-subtle text-primary-emphasis ea-tabular-num">
+                                            {{ $k->murid->count() }} murid
+                                        </span>
                                     </td>
-                                    <td>
-                                        @if($k->tahunAjaran)
-                                            {{ $k->tahunAjaran->nama_tahun }}
-                                        @else
-                                            -
-                                        @endif
-                                    </td>
-                                    <td>
-                                        <a href="{{ route('admin.kelas.show', $k) }}" class="btn btn-sm btn-info" title="Lihat Detail">
-                                            <i class="fas fa-eye"></i>
-                                        </a>
-                                        <a href="{{ route('admin.kelas.edit', $k) }}" class="btn btn-sm btn-warning" title="Edit">
-                                            <i class="fas fa-edit"></i>
-                                        </a>
-                                        <form action="{{ route('admin.kelas.destroy', $k) }}" method="POST"
-                                            class="d-inline" onsubmit="return confirm('Hapus kelas ini?')">
-                                            @csrf
-                                            @method('DELETE')
-                                            <button type="submit" class="btn btn-sm btn-danger" title="Hapus">
-                                                <i class="fas fa-trash"></i>
-                                            </button>
-                                        </form>
+                                    <td class="text-muted">{{ $k->tahunAjaran?->nama_tahun ?? '-' }}</td>
+                                    <td class="text-center">
+                                        <div class="d-inline-flex gap-1">
+                                            <a href="{{ route('admin.kelas.show', $k) }}" class="btn btn-sm btn-outline-info" title="Lihat Detail" aria-label="Detail {{ $k->nama_kelas }}">
+                                                <i class="fas fa-eye" aria-hidden="true"></i>
+                                            </a>
+                                            <a href="{{ route('admin.kelas.edit', $k) }}" class="btn btn-sm btn-outline-warning" title="Edit" aria-label="Edit {{ $k->nama_kelas }}">
+                                                <i class="fas fa-edit" aria-hidden="true"></i>
+                                            </a>
+                                            <form action="{{ route('admin.kelas.destroy', $k) }}" method="POST" class="d-inline" onsubmit="return confirm('Hapus kelas {{ $k->nama_kelas }}?')">
+                                                @csrf
+                                                @method('DELETE')
+                                                <button type="submit" class="btn btn-sm btn-outline-danger" title="Hapus" aria-label="Hapus {{ $k->nama_kelas }}">
+                                                    <i class="fas fa-trash" aria-hidden="true"></i>
+                                                </button>
+                                            </form>
+                                        </div>
                                     </td>
                                 </tr>
                             @empty
                                 <tr>
-                                    <td colspan="8" class="text-center py-4">Belum ada data kelas</td>
+                                    <td colspan="8">
+                                        <div class="ea-empty-state">
+                                            <div class="ea-empty-state-icon">
+                                                <i class="fas fa-school" aria-hidden="true"></i>
+                                            </div>
+                                            <div class="fw-semibold text-dark mb-1">Belum ada data kelas</div>
+                                            <p class="small mb-0">Tambahkan kelas baru atau gunakan fitur import Excel.</p>
+                                        </div>
+                                    </td>
                                 </tr>
                             @endforelse
                         </tbody>
@@ -197,7 +210,7 @@
                 </div>
             </div>
             @if ($kelas->hasPages())
-                <div class="card-footer">
+                <div class="card-footer d-flex justify-content-center">
                     {{ $kelas->links() }}
                 </div>
             @endif

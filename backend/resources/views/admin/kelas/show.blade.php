@@ -56,7 +56,7 @@
                                                 $currentWaliKelas = $kelas->getCurrentWaliKelas();
                                             @endphp
                                             @if($currentWaliKelas)
-                                                {{ $currentWaliKelas->name }}
+                                                {{ $currentWaliKelas->nama ?? $currentWaliKelas->name }}
                                             @else
                                                 <span class="text-muted">Belum ditentukan</span>
                                             @endif
