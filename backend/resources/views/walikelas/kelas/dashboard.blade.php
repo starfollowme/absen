@@ -2,152 +2,174 @@
 @section('title', 'Dashboard Kelas')
 
 @section('content')
-<div class="container-fluid">
-    <div class="d-flex justify-content-between align-items-center mb-4">
+@php
+    $wkUser = Auth::guard('guru')->user() ?? Auth::user();
+    $wkName = $wkUser?->nama ?? $wkUser?->name ?? 'Wali Kelas';
+@endphp
+
+<div class="container-fluid px-0">
+    <div class="ea-page-header">
         <div>
-            <h3 class="mb-1">Dashboard Kelas {{ $kelas->nama_kelas }}</h3>
-            <p class="text-muted mb-0">Kelola data kelas dan pantau absensi murid</p>
+            <h2 class="ea-page-title">Dashboard Kelas {{ $kelas->nama_kelas }}</h2>
+            <p class="ea-page-subtitle mb-0">Kelola data murid dan pantau kehadiran kelas secara harian</p>
         </div>
-        <div class="text-end">
-            <small class="text-muted">{{ $today->format('l, d F Y') }}</small>
+        <div class="d-flex align-items-center gap-2 text-muted small bg-white border rounded-3 px-3 py-2">
+            <i class="far fa-calendar-alt text-primary" aria-hidden="true"></i>
+            <span>{{ $today->isoFormat('dddd, D MMMM Y') }}</span>
         </div>
     </div>
 
     {{-- Statistics Cards --}}
-    <div class="row mb-4">
-        <div class="col-lg-3 col-md-6 mb-3">
-            <div class="card h-100 border-primary">
-                <div class="card-body text-center">
-                    <div class="text-primary mb-2">
-                        <i class="fas fa-users fa-2x"></i>
-                    </div>
-                    <h4 class="text-primary mb-1">{{ $totalMurid }}</h4>
-                    <p class="text-muted mb-0 small">Total Murid</p>
+    <div class="row g-3 mb-4">
+        <div class="col-xl-3 col-sm-6">
+            <div class="ea-stat-card d-flex align-items-center gap-3">
+                <div class="ea-stat-icon bg-primary-subtle text-primary">
+                    <i class="fas fa-users" aria-hidden="true"></i>
+                </div>
+                <div>
+                    <div class="ea-stat-label">Total Murid</div>
+                    <div class="ea-stat-value">{{ $totalMurid }}</div>
                 </div>
             </div>
         </div>
-        <div class="col-lg-3 col-md-6 mb-3">
-            <div class="card h-100 border-success">
-                <div class="card-body text-center">
-                    <div class="text-success mb-2">
-                        <i class="fas fa-user-check fa-2x"></i>
-                    </div>
-                    <h4 class="text-success mb-1">{{ $hadirHariIni }}</h4>
-                    <p class="text-muted mb-0 small">Hadir Hari Ini</p>
+        <div class="col-xl-3 col-sm-6">
+            <div class="ea-stat-card d-flex align-items-center gap-3">
+                <div class="ea-stat-icon bg-success-subtle text-success">
+                    <i class="fas fa-user-check" aria-hidden="true"></i>
+                </div>
+                <div>
+                    <div class="ea-stat-label">Hadir Hari Ini</div>
+                    <div class="ea-stat-value">{{ $hadirHariIni }}</div>
                 </div>
             </div>
         </div>
-        <div class="col-lg-3 col-md-6 mb-3">
-            <div class="card h-100 border-danger">
-                <div class="card-body text-center">
-                    <div class="text-danger mb-2">
-                        <i class="fas fa-user-times fa-2x"></i>
-                    </div>
-                    <h4 class="text-danger mb-1">{{ $tidakHadirHariIni }}</h4>
-                    <p class="text-muted mb-0 small">Tidak Hadir</p>
+        <div class="col-xl-3 col-sm-6">
+            <div class="ea-stat-card d-flex align-items-center gap-3">
+                <div class="ea-stat-icon bg-danger-subtle text-danger">
+                    <i class="fas fa-user-times" aria-hidden="true"></i>
+                </div>
+                <div>
+                    <div class="ea-stat-label">Tidak Hadir</div>
+                    <div class="ea-stat-value">{{ $tidakHadirHariIni }}</div>
                 </div>
             </div>
         </div>
-        <div class="col-lg-3 col-md-6 mb-3">
-            <div class="card h-100 border-warning">
-                <div class="card-body text-center">
-                    <div class="text-warning mb-2">
-                        <i class="fas fa-user-clock fa-2x"></i>
-                    </div>
-                    <h4 class="text-warning mb-1">{{ $belumAbsen }}</h4>
-                    <p class="text-muted mb-0 small">Belum Absen</p>
+        <div class="col-xl-3 col-sm-6">
+            <div class="ea-stat-card d-flex align-items-center gap-3">
+                <div class="ea-stat-icon bg-warning-subtle text-warning">
+                    <i class="fas fa-user-clock" aria-hidden="true"></i>
+                </div>
+                <div>
+                    <div class="ea-stat-label">Belum Absen</div>
+                    <div class="ea-stat-value">{{ $belumAbsen }}</div>
                 </div>
             </div>
         </div>
     </div>
 
     {{-- Quick Actions --}}
-    <div class="row mb-4">
-        <div class="col-12">
-            <div class="card">
-                <div class="card-header">
-                    <h5 class="mb-0">Aksi Cepat</h5>
+    <div class="card mb-4">
+        <div class="card-header">
+            <h3 class="h6 mb-0 fw-bold">Aksi Cepat</h3>
+        </div>
+        <div class="card-body">
+            <div class="row g-3">
+                <div class="col-lg-3 col-sm-6">
+                    <a href="{{ route('walikelas.kelas.students') }}" class="ea-action-tile">
+                        <span class="ea-stat-icon bg-primary-subtle text-primary"><i class="fas fa-users" aria-hidden="true"></i></span>
+                        <div>
+                            <div class="fw-semibold small">Daftar Murid</div>
+                            <div class="text-muted" style="font-size: 0.78rem;">Status hari ini</div>
+                        </div>
+                    </a>
                 </div>
-                <div class="card-body">
-                    <div class="row">
-                        <div class="col-md-3 mb-2">
-                            <a href="{{ route('walikelas.kelas.students') }}" class="btn btn-primary w-100">
-                                <i class="fas fa-users me-1"></i> Lihat Daftar Murid
-                            </a>
+                <div class="col-lg-3 col-sm-6">
+                    <a href="{{ route('walikelas.kelas.attendance-reports') }}" class="ea-action-tile">
+                        <span class="ea-stat-icon bg-info-subtle text-info"><i class="fas fa-chart-bar" aria-hidden="true"></i></span>
+                        <div>
+                            <div class="fw-semibold small">Laporan Absensi</div>
+                            <div class="text-muted" style="font-size: 0.78rem;">Filter &amp; rekap</div>
                         </div>
-                        <div class="col-md-3 mb-2">
-                            <a href="{{ route('walikelas.kelas.attendance-reports') }}" class="btn btn-info w-100">
-                                <i class="fas fa-chart-bar me-1"></i> Laporan Absensi
-                            </a>
+                    </a>
+                </div>
+                <div class="col-lg-3 col-sm-6">
+                    <a href="{{ route('walikelas.kelas.info') }}" class="ea-action-tile">
+                        <span class="ea-stat-icon bg-warning-subtle text-warning"><i class="fas fa-info-circle" aria-hidden="true"></i></span>
+                        <div>
+                            <div class="fw-semibold small">Info Kelas</div>
+                            <div class="text-muted" style="font-size: 0.78rem;">Detail &amp; statistik</div>
                         </div>
-                        <div class="col-md-3 mb-2">
-                            <a href="{{ route('walikelas.kelas.info') }}" class="btn btn-success w-100">
-                                <i class="fas fa-info-circle me-1"></i> Info Kelas
-                            </a>
+                    </a>
+                </div>
+                <div class="col-lg-3 col-sm-6">
+                    <a href="{{ route('walikelas.kelas.export-attendance') }}?tanggal_mulai={{ $today->format('Y-m-d') }}&tanggal_akhir={{ $today->format('Y-m-d') }}" class="ea-action-tile">
+                        <span class="ea-stat-icon bg-success-subtle text-success"><i class="fas fa-file-excel" aria-hidden="true"></i></span>
+                        <div>
+                            <div class="fw-semibold small">Export Hari Ini</div>
+                            <div class="text-muted" style="font-size: 0.78rem;">Unduh file Excel</div>
                         </div>
-                        <div class="col-md-3 mb-2">
-                            <a href="{{ route('walikelas.kelas.export-attendance') }}?tanggal_mulai={{ $today->format('Y-m-d') }}&tanggal_akhir={{ $today->format('Y-m-d') }}" class="btn btn-success w-100">
-                                <i class="fas fa-file-excel me-1"></i> Export Hari Ini
-                            </a>
-                        </div>
-                    </div>
+                    </a>
                 </div>
             </div>
         </div>
     </div>
 
-    {{-- Weekly Attendance Summary --}}
-    <div class="row">
+    {{-- Weekly Attendance & Class Info --}}
+    <div class="row g-3">
         <div class="col-lg-6">
-            <div class="card">
+            <div class="card h-100">
                 <div class="card-header">
-                    <h5 class="mb-0">Ringkasan Absensi Minggu Ini</h5>
+                    <h3 class="h6 mb-0 fw-bold">Ringkasan Absensi Minggu Ini</h3>
                 </div>
                 <div class="card-body">
                     @if($weeklyAttendance->isNotEmpty())
-                        <div class="row">
-                            @foreach(['Hadir' => 'success', 'Terlambat' => 'warning', 'Sakit' => 'info', 'Izin' => 'secondary', 'Alpha' => 'danger'] as $status => $color)
-                                <div class="col-6 mb-3">
-                                    <div class="d-flex align-items-center">
-                                        <div class="badge bg-{{ $color }} me-2" style="width: 12px; height: 12px;"></div>
-                                        <span class="small">{{ $status }}: <strong>{{ $weeklyAttendance->get($status, 0) }}</strong></span>
+                        <div class="row g-3">
+                            @foreach(['Hadir' => 'success', 'Terlambat' => 'warning', 'Sakit' => 'info', 'Izin' => 'primary', 'Alpha' => 'danger'] as $status => $color)
+                                <div class="col-6">
+                                    <div class="border rounded-3 p-3 d-flex justify-content-between align-items-center bg-light">
+                                        <span class="small fw-medium">{{ $status }}</span>
+                                        <span class="badge bg-{{ $color }}-subtle text-{{ $color }}-emphasis ea-tabular-num">
+                                            {{ $weeklyAttendance->get($status, 0) }}
+                                        </span>
                                     </div>
                                 </div>
                             @endforeach
                         </div>
                     @else
-                        <p class="text-muted mb-0">Belum ada data absensi minggu ini.</p>
+                        <div class="ea-empty-state py-4">
+                            <p class="small mb-0">Belum ada data absensi minggu ini.</p>
+                        </div>
                     @endif
                 </div>
             </div>
         </div>
-        
+
         <div class="col-lg-6">
-            <div class="card">
+            <div class="card h-100">
                 <div class="card-header">
-                    <h5 class="mb-0">Informasi Kelas</h5>
+                    <h3 class="h6 mb-0 fw-bold">Informasi Kelas</h3>
                 </div>
-                <div class="card-body">
-                    <table class="table table-borderless mb-0">
+                <div class="card-body p-0">
+                    <table class="table mb-0">
                         <tr>
-                            <td class="fw-bold">Nama Kelas:</td>
-                            <td>{{ $kelas->nama_kelas }}</td>
+                            <th class="text-muted" style="width: 40%;">Nama Kelas</th>
+                            <td class="fw-semibold">{{ $kelas->nama_kelas }}</td>
                         </tr>
                         <tr>
-                            <td class="fw-bold">Tingkat:</td>
+                            <th class="text-muted">Tingkat</th>
                             <td>{{ $kelas->tingkat ?? '-' }}</td>
                         </tr>
                         <tr>
-                            <td class="fw-bold">Jurusan:</td>
+                            <th class="text-muted">Jurusan</th>
                             <td>{{ $kelas->jurusan ?? '-' }}</td>
                         </tr>
                         <tr>
-                            <td class="fw-bold">Total Murid:</td>
-                            <td><span class="badge bg-primary">{{ $totalMurid }} murid</span></td>
+                            <th class="text-muted">Total Murid</th>
+                            <td><span class="badge bg-primary-subtle text-primary-emphasis ea-tabular-num">{{ $totalMurid }} murid</span></td>
                         </tr>
                         <tr>
-                            <td class="fw-bold">Wali Kelas:</td>
-                            <td>{{ Auth::user()->name }}</td>
+                            <th class="text-muted">Wali Kelas</th>
+                            <td class="fw-medium">{{ $wkName }}</td>
                         </tr>
                     </table>
                 </div>
@@ -156,22 +178,3 @@
     </div>
 </div>
 @endsection
-
-@push('styles')
-<style>
-.card {
-    box-shadow: 0 0.125rem 0.25rem rgba(0, 0, 0, 0.075);
-    border: 1px solid rgba(0, 0, 0, 0.125);
-}
-
-.card:hover {
-    box-shadow: 0 0.5rem 1rem rgba(0, 0, 0, 0.15);
-    transition: box-shadow 0.15s ease-in-out;
-}
-
-.border-primary { border-color: #0d6efd !important; }
-.border-success { border-color: #198754 !important; }
-.border-danger { border-color: #dc3545 !important; }
-.border-warning { border-color: #ffc107 !important; }
-</style>
-@endpush
