@@ -12,14 +12,15 @@ void main() {
     SharedPreferences.setMockInitialValues({});
   });
 
-  testWidgets('SplashScreen displays SMKN 11 logo, branding, loading bar, then routes cleanly', (WidgetTester tester) async {
+  testWidgets('SplashScreen displays animated SMKN 11 logo, branding, and routes cleanly', (WidgetTester tester) async {
     await tester.pumpWidget(
       MaterialApp(
         theme: AppTheme.lightTheme,
         home: SplashScreen(
           minimumDisplayDuration: Duration.zero,
+          transitionDuration: const Duration(milliseconds: 120),
           destinationResolver: () async {
-            await Future<void>.delayed(const Duration(milliseconds: 50));
+            await Future<void>.delayed(const Duration(milliseconds: 40));
             return const RoleSelectScreen();
           },
         ),
@@ -28,12 +29,31 @@ void main() {
 
     expect(find.byType(AppLogoBadge), findsOneWidget);
     expect(find.text('e-Absen Sebelas'), findsOneWidget);
-    expect(find.text('SMK Negeri 11 Bandung'), findsOneWidget);
-    expect(find.byType(LinearProgressIndicator), findsOneWidget);
+    expect(find.text('SMK NEGERI 11 BANDUNG'), findsOneWidget);
 
-    await tester.pump(const Duration(milliseconds: 100));
-    await tester.pumpAndSettle();
+    await tester.pump(const Duration(milliseconds: 120));
+    await tester.pump(const Duration(milliseconds: 250));
+    await tester.pump(const Duration(milliseconds: 250));
 
+    expect(find.text('Pilih peran login untuk melanjutkan'), findsOneWidget);
+  });
+
+  testWidgets('SplashScreen respects reduced-motion MediaQuery setting without errors', (WidgetTester tester) async {
+    await tester.pumpWidget(
+      MediaQuery(
+        data: const MediaQueryData(disableAnimations: true),
+        child: MaterialApp(
+          theme: AppTheme.darkTheme,
+          home: SplashScreen(
+            minimumDisplayDuration: Duration.zero,
+            destinationResolver: () async => const RoleSelectScreen(),
+          ),
+        ),
+      ),
+    );
+
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 50));
     expect(find.text('Pilih peran login untuk melanjutkan'), findsOneWidget);
   });
 

@@ -51,7 +51,10 @@ class _RoleSelectScreenState extends State<RoleSelectScreen> {
             child: Column(
               mainAxisAlignment: MainAxisAlignment.center,
               children: [
-                const AppLogoBadge(size: 88, padding: 12, borderRadius: 22),
+                const Hero(
+                  tag: 'smkn11-logo',
+                  child: AppLogoBadge(size: 88, padding: 12, borderRadius: 22),
+                ),
                 const SizedBox(height: 18),
                 Text(
                   'e-Absen Sebelas',
