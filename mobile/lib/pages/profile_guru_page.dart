@@ -1,306 +1,180 @@
 import 'package:flutter/material.dart';
-import 'package:flutter_absensi/pages/login_page.dart';
-import 'package:flutter_absensi/services/api_service.dart';
-import 'package:flutter_absensi/utils/error_handler.dart';
+
+import '../services/api_service.dart';
+import '../utils/error_handler.dart';
+import '../widgets/change_password_dialog.dart';
+import 'role_select_page.dart';
+import 'settings_page.dart';
 
 class ProfilGuruPage extends StatefulWidget {
-  const ProfilGuruPage({Key? key}) : super(key: key);
+  const ProfilGuruPage({super.key});
 
   @override
   State<ProfilGuruPage> createState() => _ProfilGuruPageState();
 }
 
 class _ProfilGuruPageState extends State<ProfilGuruPage> {
-  String _userName = 'Memuat...';
-  String _userNip = 'Memuat...';
-  String _email = 'Memuat...';
-  String _alamat = 'Memuat...';
-  String _noTelepon = 'Memuat...';
-  String _jabatan = 'Memuat...';
+  Map<String, dynamic>? _guruData;
   bool _isLoading = true;
+  String? _errorMessage;
 
   @override
   void initState() {
     super.initState();
-    _fetchUserData();
+    _fetchGuruProfile();
   }
 
-  Future<void> _fetchUserData() async {
-    setState(() => _isLoading = true);
-    try {
-      final response = await ApiService().getAuthenticatedUser();
+  Future<void> _fetchGuruProfile() async {
+    if (!mounted) return;
+    setState(() {
+      _isLoading = true;
+      _errorMessage = null;
+    });
 
-      if (mounted) {
-        if (response['success'] == true) {
-          final userData = response['data'];
+    try {
+      final res = await ApiService().getCurrentUser();
+      if (!mounted) return;
+
+      if (res['success'] == true) {
+        final rawUser = res['data'] ?? res['user'];
+        if (rawUser is Map) {
           setState(() {
-            _userName = userData['name'] ?? 'Tidak ada nama';
-            _userNip = userData['nip']?.toString() ?? 'Tidak ada NIP';
-            _email = userData['email'] ?? 'Tidak ada email';
-            _alamat = userData['alamat'] ?? 'Tidak ada alamat';
-            _noTelepon = userData['no_telepon'] ?? 'Tidak ada no telepon';
-            _jabatan = userData['jabatan'] ?? 'Guru';
+            _guruData = Map<String, dynamic>.from(rawUser);
+            _isLoading = false;
           });
-        } else {
-          setState(() {
-            _userName = 'Error';
-            _userNip = 'Gagal memuat';
-            _email = 'Error';
-            _alamat = 'Error';
-            _noTelepon = 'Error';
-            _jabatan = 'Error';
-          });
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(content: Text(response['message'] ?? 'Gagal memuat data profil')),
-          );
+          return;
         }
-        setState(() => _isLoading = false);
       }
+
+      setState(() {
+        _errorMessage =
+            res['message']?.toString() ?? 'Gagal memuat profil guru.';
+        _isLoading = false;
+      });
     } catch (e) {
       if (mounted) {
         setState(() {
-          _userName = 'Error';
-          _userNip = 'Gagal memuat';
-          _email = 'Error';
-          _alamat = 'Error';
-          _noTelepon = 'Error';
-          _jabatan = 'Error';
+          _errorMessage = ErrorHandler.getErrorMessage(e);
           _isLoading = false;
         });
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(ErrorHandler.handleApiError(e))),
-        );
       }
     }
   }
 
   Future<void> _logout() async {
-    await ApiService().logout();
-    if (mounted) {
+    try {
+      await ApiService().logout();
+      if (!mounted) return;
       Navigator.pushAndRemoveUntil(
         context,
-        MaterialPageRoute(builder: (context) => const LoginPage()),
+        MaterialPageRoute(builder: (_) => const RoleSelectPage()),
         (route) => false,
       );
-    }
-  }
-
-  Future<void> _changePassword() async {
-    final result = await _showChangePasswordDialog();
-    if (result != null) {
-      final response = await ApiService().changePassword(result['currentPassword']!, result['newPassword']!);
-      if (response['success'] == true) {
-        if (mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(content: Text('Password berhasil diubah')),
-          );
-        }
-      } else {
-        if (mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(content: Text(response['message'] ?? 'Gagal mengubah password')),
-          );
-        }
+    } catch (e) {
+      if (mounted) {
+        ErrorHandler.showErrorSnackBar(
+          context,
+          'Gagal logout: ${ErrorHandler.getErrorMessage(e)}',
+        );
       }
     }
-  }
-
-  Future<Map<String, String>?> _showChangePasswordDialog() async {
-    final currentPasswordController = TextEditingController();
-    final newPasswordController = TextEditingController();
-    final confirmNewPasswordController = TextEditingController();
-    final formKey = GlobalKey<FormState>();
-
-    return showDialog<Map<String, String>?> (
-      context: context,
-      builder: (BuildContext context) {
-        return AlertDialog(
-          title: const Text('Ubah Password'),
-          content: Form(
-            key: formKey,
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                TextFormField(
-                  controller: currentPasswordController,
-                  decoration: const InputDecoration(
-                    labelText: 'Password Saat Ini',
-                    border: OutlineInputBorder(),
-                  ),
-                  obscureText: true,
-                  validator: (value) {
-                    if (value == null || value.isEmpty) {
-                      return 'Password saat ini harus diisi';
-                    }
-                    return null;
-                  },
-                ),
-                const SizedBox(height: 16),
-                TextFormField(
-                  controller: newPasswordController,
-                  decoration: const InputDecoration(
-                    labelText: 'Password Baru',
-                    border: OutlineInputBorder(),
-                  ),
-                  obscureText: true,
-                  validator: (value) {
-                    if (value == null || value.isEmpty) {
-                      return 'Password baru harus diisi';
-                    }
-                    if (value.length < 6) {
-                      return 'Password baru minimal 6 karakter';
-                    }
-                    return null;
-                  },
-                ),
-                const SizedBox(height: 16),
-                TextFormField(
-                  controller: confirmNewPasswordController,
-                  decoration: const InputDecoration(
-                    labelText: 'Konfirmasi Password Baru',
-                    border: OutlineInputBorder(),
-                  ),
-                  obscureText: true,
-                  validator: (value) {
-                    if (value == null || value.isEmpty) {
-                      return 'Konfirmasi password baru harus diisi';
-                    }
-                    if (value != newPasswordController.text) {
-                      return 'Konfirmasi password tidak cocok';
-                    }
-                    return null;
-                  },
-                ),
-              ],
-            ),
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.of(context).pop(),
-              child: const Text('Batal'),
-            ),
-            ElevatedButton(
-              onPressed: () {
-                if (formKey.currentState!.validate()) {
-                  Navigator.of(context).pop({
-                    'currentPassword': currentPasswordController.text,
-                    'newPassword': newPasswordController.text,
-                  });
-                }
-              },
-              child: const Text('Simpan'),
-            ),
-          ],
-        );
-      },
-    );
   }
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: Colors.white,
+      appBar: AppBar(
+        title: const Text('Profil Guru'),
+        backgroundColor: const Color(0xFF508eeb),
+        automaticallyImplyLeading: false,
+        actions: [
+          IconButton(
+            icon: const Icon(Icons.settings),
+            tooltip: 'Pengaturan Server',
+            onPressed: () {
+              Navigator.push(
+                context,
+                MaterialPageRoute(builder: (_) => const SettingsPage()),
+              );
+            },
+          ),
+        ],
+      ),
       body: _isLoading
           ? const Center(child: CircularProgressIndicator())
-          : RefreshIndicator(
-              onRefresh: _fetchUserData,
-              child: ListView(
-                physics: const AlwaysScrollableScrollPhysics(),
-                padding: const EdgeInsets.all(16.0),
-                children: [
-                  const Text(
-                    'Profil Guru',
-                    style: TextStyle(fontSize: 28, fontWeight: FontWeight.bold),
+          : _errorMessage != null
+              ? Center(
+                  child: Padding(
+                    padding: const EdgeInsets.all(24.0),
+                    child: Column(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        Text(_errorMessage!, textAlign: TextAlign.center),
+                        const SizedBox(height: 12),
+                        ElevatedButton.icon(
+                          onPressed: _fetchGuruProfile,
+                          icon: const Icon(Icons.refresh),
+                          label: const Text('Coba Lagi'),
+                        ),
+                      ],
+                    ),
                   ),
-                  const SizedBox(height: 24),
-                  Card(
-                    elevation: 4,
-                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-                    child: Padding(
-                      padding: const EdgeInsets.all(16.0),
-                      child: Row(
-                        children: [
-                          const CircleAvatar(
-                            radius: 40,
-                            backgroundColor: Color(0xFF508EEB),
-                            child: Text('👨‍🏫', style: TextStyle(fontSize: 40)),
-                          ),
-                          const SizedBox(width: 16),
-                          Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Text(
-                                  _userName,
-                                  style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 20),
-                                ),
-                                const SizedBox(height: 4),
-                                Text(
-                                  'NIP: $_userNip',
-                                  style: const TextStyle(fontSize: 16, color: Colors.black54),
-                                ),
-                                const SizedBox(height: 4),
-                                Text(
-                                  _jabatan,
-                                  style: const TextStyle(fontSize: 14, color: Colors.grey),
-                                ),
-                              ],
-                            ),
-                          ),
-                        ],
+                )
+              : SingleChildScrollView(
+                  padding: const EdgeInsets.all(20.0),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      const Center(
+                        child: CircleAvatar(
+                          radius: 48,
+                          backgroundColor: Color(0xFF508eeb),
+                          child:
+                              Icon(Icons.person, size: 54, color: Colors.white),
+                        ),
                       ),
-                    ),
-                  ),
-                  const SizedBox(height: 24),
-                  Card(
-                    elevation: 4,
-                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-                    child: Padding(
-                      padding: const EdgeInsets.all(16.0),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          const Text(
-                            'Informasi Kontak',
-                            style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
+                      const SizedBox(height: 20),
+                      Center(
+                        child: Text(
+                          (_guruData?['nama'] ?? _guruData?['name'])
+                                  ?.toString() ??
+                              '-',
+                          style: const TextStyle(
+                            fontSize: 22,
+                            fontWeight: FontWeight.bold,
                           ),
-                          const SizedBox(height: 16),
-                          _buildInfoRow('Email', _email),
-                          _buildInfoRow('Alamat', _alamat),
-                          _buildInfoRow('No. Telepon', _noTelepon),
-                        ],
+                          textAlign: TextAlign.center,
+                        ),
                       ),
-                    ),
+                      const SizedBox(height: 24),
+                      _buildInfoRow(
+                        'NIP',
+                        _guruData?['nip']?.toString() ?? '-',
+                      ),
+                      _buildInfoRow(
+                        'Email',
+                        _guruData?['email']?.toString() ?? '-',
+                      ),
+                      const SizedBox(height: 16),
+                      OutlinedButton.icon(
+                        onPressed: () => showChangePasswordDialog(context),
+                        icon: const Icon(Icons.lock_reset),
+                        label: const Text('Ubah Password'),
+                      ),
+                      const SizedBox(height: 12),
+                      ElevatedButton.icon(
+                        onPressed: _logout,
+                        icon: const Icon(Icons.logout),
+                        label: const Text('Logout'),
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: Colors.red,
+                          foregroundColor: Colors.white,
+                          padding: const EdgeInsets.symmetric(vertical: 14),
+                        ),
+                      ),
+                    ],
                   ),
-                  const SizedBox(height: 24),
-                  ElevatedButton.icon(
-                    onPressed: _changePassword,
-                    icon: const Icon(Icons.lock),
-                    label: const Text('Ubah Password'),
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: Colors.blue,
-                      foregroundColor: Colors.white,
-                      padding: const EdgeInsets.symmetric(vertical: 16),
-                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-                      textStyle: const TextStyle(fontSize: 16),
-                    ),
-                  ),
-                  const SizedBox(height: 16),
-                  ElevatedButton.icon(
-                    onPressed: _logout,
-                    icon: const Icon(Icons.logout),
-                    label: const Text('Logout'),
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: Colors.redAccent,
-                      foregroundColor: Colors.white,
-                      padding: const EdgeInsets.symmetric(vertical: 16),
-                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-                      textStyle: const TextStyle(fontSize: 16),
-                    ),
-                  ),
-                ],
-              ),
-            ),
+                ),
     );
   }
 
@@ -310,15 +184,9 @@ class _ProfilGuruPageState extends State<ProfilGuruPage> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(
-            label,
-            style: const TextStyle(fontSize: 14, color: Colors.grey),
-          ),
+          Text(label, style: const TextStyle(fontSize: 13, color: Colors.grey)),
           const SizedBox(height: 4),
-          Text(
-            value,
-            style: const TextStyle(fontSize: 16),
-          ),
+          Text(value, style: const TextStyle(fontSize: 16)),
           const Divider(),
         ],
       ),

@@ -1,99 +1,157 @@
 import 'package:flutter/material.dart';
-import 'package:flutter_absensi/pages/login_page.dart';
-import 'package:flutter_absensi/pages/login_walikelas_page.dart';
+
+import 'login_page.dart';
+import 'login_walikelas_page.dart';
+import 'settings_page.dart';
 
 class RoleSelectPage extends StatelessWidget {
-  const RoleSelectPage({Key? key}) : super(key: key);
-
-  void _goToLogin(BuildContext context, {required bool isMurid}) {
-    Navigator.push(
-      context,
-      MaterialPageRoute(builder: (_) => LoginPage(initialIsMurid: isMurid)),
-    );
-  }
-
-  void _goToWalikelasLogin(BuildContext context) {
-    Navigator.push(
-      context,
-      MaterialPageRoute(builder: (_) => const LoginWalikelasPage()),
-    );
-  }
+  const RoleSelectPage({super.key});
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      body: Container(
-        decoration: const BoxDecoration(
-          gradient: LinearGradient(
-            begin: Alignment.topCenter,
-            end: Alignment.bottomCenter,
-            colors: [Color(0xFF508eeb), Color(0xFF4080BF)],
+      backgroundColor: Colors.grey[50],
+      appBar: AppBar(
+        backgroundColor: Colors.transparent,
+        elevation: 0,
+        actions: [
+          IconButton(
+            icon: const Icon(Icons.settings, color: Color(0xFF508eeb)),
+            tooltip: 'Pengaturan Server',
+            onPressed: () {
+              Navigator.push(
+                context,
+                MaterialPageRoute(builder: (_) => const SettingsPage()),
+              );
+            },
+          ),
+        ],
+      ),
+      body: SafeArea(
+        child: Center(
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.all(24.0),
+            child: Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                const Icon(
+                  Icons.qr_code_scanner,
+                  size: 80,
+                  color: Color(0xFF508eeb),
+                ),
+                const SizedBox(height: 16),
+                const Text(
+                  'e-Absen Sebelas',
+                  style: TextStyle(
+                    fontSize: 28,
+                    fontWeight: FontWeight.bold,
+                    color: Color(0xFF508eeb),
+                  ),
+                ),
+                const SizedBox(height: 8),
+                const Text(
+                  'Pilih peran login untuk melanjutkan',
+                  style: TextStyle(fontSize: 16, color: Colors.black54),
+                ),
+                const SizedBox(height: 36),
+                _buildRoleCard(
+                  context,
+                  title: 'Guru',
+                  subtitle: 'Scan QR Code & Pantau Kehadiran',
+                  icon: Icons.school,
+                  color: const Color(0xFF508eeb),
+                  onTap: () => Navigator.push(
+                    context,
+                    MaterialPageRoute(
+                      builder: (_) => const LoginPage(initialIsMurid: false),
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 16),
+                _buildRoleCard(
+                  context,
+                  title: 'Murid',
+                  subtitle: 'Lihat Kehadiran & Ajukan Izin/Sakit',
+                  icon: Icons.person,
+                  color: Colors.green,
+                  onTap: () => Navigator.push(
+                    context,
+                    MaterialPageRoute(
+                      builder: (_) => const LoginPage(initialIsMurid: true),
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 16),
+                _buildRoleCard(
+                  context,
+                  title: 'Wali Kelas',
+                  subtitle: 'Kelola Kehadiran Kelas Anda',
+                  icon: Icons.supervisor_account,
+                  color: Colors.orange,
+                  onTap: () => Navigator.push(
+                    context,
+                    MaterialPageRoute(
+                      builder: (_) => const LoginWalikelasPage(),
+                    ),
+                  ),
+                ),
+              ],
+            ),
           ),
         ),
-        child: SafeArea(
-          child: Column(
+      ),
+    );
+  }
+
+  Widget _buildRoleCard(
+    BuildContext context, {
+    required String title,
+    required String subtitle,
+    required IconData icon,
+    required Color color,
+    required VoidCallback onTap,
+  }) {
+    return Card(
+      elevation: 3,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(16),
+        child: Container(
+          width: double.infinity,
+          padding: const EdgeInsets.all(20),
+          child: Row(
             children: [
-              // Header image placeholder like screenshot (top rounded)
+              Container(
+                padding: const EdgeInsets.all(14),
+                decoration: BoxDecoration(
+                  color: color.withValues(alpha: 0.1),
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                child: Icon(icon, size: 32, color: color),
+              ),
+              const SizedBox(width: 20),
               Expanded(
-                child: Stack(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Positioned.fill(
-                      child: Align(
-                        alignment: Alignment.bottomCenter,
-                        child: Container(
-                          width: double.infinity,
-                          decoration: const BoxDecoration(
-                            color: Color(0xFFE5E7EB),
-                            borderRadius: BorderRadius.vertical(top: Radius.circular(40)),
-                          ),
-                          padding: const EdgeInsets.fromLTRB(20, 24, 20, 32),
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              const SizedBox(height: 8),
-                              const Center(
-                                child: Text(
-                                  'e-Absen Sebelas',
-                                  style: TextStyle(
-                                    fontSize: 20,
-                                    fontWeight: FontWeight.w700,
-                                  ),
-                                ),
-                              ),
-                              const SizedBox(height: 16),
-                              const Text(
-                                'Login sebagai:',
-                                style: TextStyle(fontWeight: FontWeight.w600),
-                              ),
-                              const SizedBox(height: 12),
-                              _RoleButton(
-                                icon: Icons.school,
-                                label: 'MURID',
-                                color: const Color(0xFF508eeb),
-                                onTap: () => _goToLogin(context, isMurid: true),
-                              ),
-                              const SizedBox(height: 12),
-                              _RoleButton(
-                                icon: Icons.person,
-                                label: 'GURU',
-                                color: const Color(0xFF508eeb),
-                                onTap: () => _goToLogin(context, isMurid: false),
-                              ),
-                              const SizedBox(height: 12),
-                              _RoleButton(
-                                icon: Icons.supervisor_account,
-                                label: 'WALI KELAS',
-                                color: const Color(0xFF508eeb),
-                                onTap: () => _goToWalikelasLogin(context),
-                              ),
-                            ],
-                          ),
-                        ),
+                    Text(
+                      title,
+                      style: const TextStyle(
+                        fontSize: 20,
+                        fontWeight: FontWeight.bold,
+                        color: Colors.black87,
                       ),
+                    ),
+                    const SizedBox(height: 4),
+                    Text(
+                      subtitle,
+                      style: TextStyle(fontSize: 13, color: Colors.grey[600]),
                     ),
                   ],
                 ),
               ),
+              Icon(Icons.arrow_forward_ios, size: 18, color: Colors.grey[400]),
             ],
           ),
         ),
@@ -101,47 +159,3 @@ class RoleSelectPage extends StatelessWidget {
     );
   }
 }
-
-class _RoleButton extends StatelessWidget {
-  final IconData icon;
-  final String label;
-  final Color color;
-  final VoidCallback onTap;
-
-  const _RoleButton({
-    Key? key,
-    required this.icon,
-    required this.label,
-    required this.color,
-    required this.onTap,
-  }) : super(key: key);
-
-  @override
-  Widget build(BuildContext context) {
-    return SizedBox(
-      width: double.infinity,
-      child: ElevatedButton.icon(
-        onPressed: onTap,
-        icon: Icon(icon, color: Colors.white),
-        label: Padding(
-          padding: const EdgeInsets.symmetric(vertical: 12.0),
-          child: Text(
-            label,
-            style: const TextStyle(
-              color: Colors.white,
-              fontWeight: FontWeight.w700,
-              letterSpacing: 0.5,
-            ),
-          ),
-        ),
-        style: ElevatedButton.styleFrom(
-          backgroundColor: color,
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
-          elevation: 1,
-        ),
-      ),
-    );
-  }
-}
-
-

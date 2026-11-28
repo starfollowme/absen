@@ -1,259 +1,173 @@
+import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
-import 'package:flutter_absensi/services/api_service.dart';
-import 'package:flutter_absensi/config/api_config.dart';
-import 'package:cached_network_image/cached_network_image.dart';
+
+import '../config/api_config.dart';
+import '../services/api_service.dart';
+import '../utils/attendance_ui_utils.dart';
+import '../utils/wib_time_utils.dart';
 
 class RiwayatAbsensiPage extends StatefulWidget {
-  const RiwayatAbsensiPage({Key? key}) : super(key: key);
+  const RiwayatAbsensiPage({super.key});
 
   @override
   State<RiwayatAbsensiPage> createState() => _RiwayatAbsensiPageState();
 }
 
 class _RiwayatAbsensiPageState extends State<RiwayatAbsensiPage> {
-  bool _loading = true;
-  String? _error;
-  List<dynamic> _items = [];
-  int _page = 1;
-  bool _hasMore = true;
   final _scrollController = ScrollController();
-  int _bulan = DateTime.now().month;
-  int _tahun = DateTime.now().year;
+
+  late int _bulan;
+  late int _tahun;
+  final List<dynamic> _items = [];
+  bool _loading = false;
+  bool _loadingMore = false;
+  bool _hasMore = false;
+  int _page = 1;
+  String? _error;
 
   @override
   void initState() {
     super.initState();
+    final now = WibTimeUtils.nowWib();
+    _bulan = now.month;
+    _tahun = now.year;
+
+    _scrollController.addListener(_onScroll);
     _fetch(reset: true);
-    _scrollController.addListener(() {
-      if (_scrollController.position.pixels >=
-          _scrollController.position.maxScrollExtent - 120) {
-        if (!_loading && _hasMore) {
-          _fetch();
-        }
-      }
-    });
+  }
+
+  @override
+  void dispose() {
+    _scrollController
+      ..removeListener(_onScroll)
+      ..dispose();
+    super.dispose();
+  }
+
+  void _onScroll() {
+    if (_scrollController.position.pixels >=
+            _scrollController.position.maxScrollExtent - 120 &&
+        !_loading &&
+        !_loadingMore &&
+        _hasMore) {
+      _fetch(reset: false);
+    }
   }
 
   Future<void> _fetch({bool reset = false}) async {
     if (reset) {
-      setState(() {
-        _page = 1;
-        _items = [];
-        _hasMore = true;
-        _loading = true;
-        _error = null;
-      });
+      if (_loading) return;
+    } else {
+      if (_loadingMore || _loading || !_hasMore) return;
     }
 
-    if (_loading && !reset) return;
-
     setState(() {
-      _loading = true;
-      _error = null;
+      if (reset) {
+        _loading = true;
+        _page = 1;
+        _hasMore = false;
+        _error = null;
+      } else {
+        _loadingMore = true;
+      }
     });
 
     try {
-      final resp = await ApiService()
-          .getMuridRiwayat(page: _page, perPage: 30, bulan: _bulan, tahun: _tahun);
+      final res = await ApiService().getMuridRiwayat(
+        bulan: _bulan,
+        tahun: _tahun,
+        page: _page,
+        perPage: 20,
+      );
 
-      if (mounted) {
-        if (resp['success'] == true) {
-          final data = resp['data'];
-          List<dynamic> pageItems = [];
+      if (!mounted) return;
 
-          if (data is Map) {
-            if (data['data'] is List) {
-              pageItems = List<dynamic>.from(data['data']);
-            } else if (data['items'] is List) {
-              pageItems = List<dynamic>.from(data['items']);
-            }
-          } else if (data is List) {
-            pageItems = data;
+      if (res['success'] == true) {
+        final rawData = res['data'];
+        List<dynamic> pageItems = [];
+        var currentPage = _page;
+        var lastPage = _page;
+
+        if (rawData is Map) {
+          if (rawData['data'] is List) {
+            pageItems = List<dynamic>.from(rawData['data'] as List);
           }
-
-          setState(() {
-            _items.addAll(pageItems);
-            _page += 1;
-            _hasMore = pageItems.isNotEmpty && pageItems.length >= 30;
-            _loading = false;
-          });
-        } else {
-          setState(() {
-            _error = resp['message']?.toString() ?? 'Gagal memuat riwayat';
-            _loading = false;
-          });
+          currentPage = (rawData['current_page'] as num?)?.toInt() ?? _page;
+          lastPage = (rawData['last_page'] as num?)?.toInt() ?? currentPage;
+        } else if (rawData is List) {
+          pageItems = List<dynamic>.from(rawData);
         }
+
+        setState(() {
+          if (reset) {
+            _items.clear();
+          }
+          _items.addAll(pageItems);
+          _hasMore = currentPage < lastPage;
+          if (_hasMore) {
+            _page = currentPage + 1;
+          }
+        });
+      } else {
+        setState(() {
+          _error = res['message']?.toString() ?? 'Gagal memuat riwayat';
+        });
       }
     } catch (e) {
       if (mounted) {
+        setState(() => _error = 'Kesalahan memuat data: $e');
+      }
+    } finally {
+      if (mounted) {
         setState(() {
-          _error = 'Gagal memuat data: ${e.toString()}';
           _loading = false;
+          _loadingMore = false;
         });
       }
     }
   }
 
-  String _formatTanggal(String raw) {
-    try {
-      final dt = DateTime.parse(raw);
-      return DateFormat('EEEE, d MMM yyyy', 'id_ID').format(dt);
-    } catch (_) {
-      return raw;
-    }
-  }
-
-  Color _statusColor(String status) {
-    switch (status.toLowerCase()) {
-      case 'hadir':
-        return Colors.green.shade600;
-      case 'terlambat':
-        return Colors.orange.shade600;
-      case 'sakit':
-        return Colors.blue.shade600;
-      case 'izin':
-        return Colors.teal.shade600;
-      case 'alpa':
-      case 'alpha':
-        return Colors.red.shade600;
-      default:
-        return Colors.grey.shade600;
-    }
-  }
-
-  String _statusLetter(String status) {
-    switch (status.toLowerCase()) {
-      case 'hadir':
-        return "H";
-      case 'terlambat':
-        return "T";
-      case 'sakit':
-        return "S";
-      case 'izin':
-        return "I";
-      case 'alpa':
-      case 'alpha':
-        return "A";
-      default:
-        return "?";
-    }
-  }
-
   String _getMonthName(int month) {
-    const monthNames = [
-      'Januari',
-      'Februari',
-      'Maret',
-      'April',
-      'Mei',
-      'Juni',
-      'Juli',
-      'Agustus',
-      'September',
-      'Oktober',
-      'November',
-      'Desember'
-    ];
-    return monthNames[month - 1];
+    return DateFormat('MMMM', 'id_ID').format(DateTime(2026, month));
   }
 
-  Future<void> _viewBuktiImage(String? rawUrl) async {
-    if (rawUrl == null || rawUrl.isEmpty) {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Bukti tidak tersedia')),
-        );
-      }
-      return;
-    }
-
-    // Quick loading overlay while checking URL
-    showDialog(
-      context: context,
-      barrierDismissible: false,
-      builder: (_) => const Center(child: CircularProgressIndicator()),
-    );
-
-    String finalUrl = ApiConfig.getImageUrl(rawUrl);
-    bool accessible = true;
-    try {
-      final resp = await ApiService().checkImageUrl(finalUrl);
-      if (resp['url'] is String) finalUrl = resp['url'];
-      accessible = resp['success'] == true;
-    } catch (_) {
-      accessible = false;
-    }
-
-    if (mounted) Navigator.pop(context); // close loading
-
-    if (!mounted) return;
-
-    // Coba URL alternatif jika URL utama tidak dapat diakses
-    if (!accessible) {
-      // Coba gunakan URL langsung dari server
-      finalUrl = ApiConfig.localhostImageUrl + '/' + (rawUrl.startsWith('/') ? rawUrl.substring(1) : rawUrl);
-    }
-
-    showDialog(
+  void _viewBuktiImage(String buktiUrl) {
+    final fullUrl = ApiConfig.getImageUrl(buktiUrl);
+    showDialog<void>(
       context: context,
       builder: (_) => Dialog(
-        insetPadding: const EdgeInsets.all(16),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            AspectRatio(
-              aspectRatio: 1,
+            AppBar(
+              title: const Text('Bukti Absensi'),
+              backgroundColor: const Color(0xFF508eeb),
+              foregroundColor: Colors.white,
+              automaticallyImplyLeading: false,
+              actions: [
+                IconButton(
+                  icon: const Icon(Icons.close),
+                  onPressed: () => Navigator.of(context).pop(),
+                ),
+              ],
+            ),
+            SizedBox(
+              height: 320,
+              width: double.infinity,
               child: InteractiveViewer(
-                minScale: 0.9,
-                maxScale: 4.0,
                 child: CachedNetworkImage(
-                  imageUrl: finalUrl,
-                  httpHeaders: const {
-                    'ngrok-skip-browser-warning': 'true',
-                    'User-Agent': 'curl/8.0',
-                  },
+                  imageUrl: fullUrl,
+                  httpHeaders: ApiConfig.imageHeaders,
                   fit: BoxFit.contain,
-                  placeholder: (context, url) => Center(
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        const CircularProgressIndicator(),
-                        const SizedBox(height: 8),
-                        const Text(
-                          'Memuat gambar...',
-                          style: TextStyle(fontSize: 12),
-                        ),
-                      ],
-                    ),
-                  ),
-                  errorWidget: (context, url, error) => Center(
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        const Icon(Icons.broken_image, size: 64, color: Colors.red),
-                        const SizedBox(height: 16),
-                        Text(
-                          accessible ? 'Gagal memuat gambar' : 'Bukti tidak dapat diakses',
-                          textAlign: TextAlign.center,
-                          style: const TextStyle(color: Colors.red),
-                        ),
-                        const SizedBox(height: 8),
-                        const Text(
-                          'Pastikan server berjalan dan gambar tersedia',
-                          textAlign: TextAlign.center,
-                          style: TextStyle(fontSize: 12, color: Colors.grey),
-                        ),
-                      ],
-                    ),
+                  placeholder: (_, __) =>
+                      const Center(child: CircularProgressIndicator()),
+                  errorWidget: (_, __, ___) => const Center(
+                    child: Icon(Icons.broken_image, size: 50, color: Colors.grey),
                   ),
                 ),
               ),
             ),
-            TextButton(
-              onPressed: () => Navigator.pop(context),
-              child: const Text('Tutup'),
-            )
           ],
         ),
       ),
@@ -262,84 +176,74 @@ class _RiwayatAbsensiPageState extends State<RiwayatAbsensiPage> {
 
   void _showDetailDialog(dynamic item) {
     if (item is! Map) return;
-    
     final tanggal = item['tanggal']?.toString() ?? '-';
-    final waktu = item['waktu']?.toString() ?? '-';
-    final status = item['status']?.toString() ?? '-';
+    final waktu = WibTimeUtils.formatJam(item['waktu'] ?? item['waktu_absen'] ?? item['jam_datang']);
+    final status = AttendanceUiUtils.normalizeLabel(item['status']?.toString());
     final ket = item['keterangan']?.toString() ?? '';
     final buktiUrl = item['bukti_url']?.toString();
-    final kelas = item['kelas']?.toString() ?? '-';
-    
-    showDialog(
+
+    showDialog<void>(
       context: context,
-      builder: (BuildContext context) {
-        return AlertDialog(
-          title: const Text('Detail Absensi'),
-          content: SingleChildScrollView(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                _buildDetailRow('Tanggal', _formatTanggal(tanggal)),
-                _buildDetailRow('Waktu', waktu == 'null' ? '-' : waktu),
-                _buildDetailRow('Status', status),
-                _buildDetailRow('Kelas', kelas),
-                if (ket.isNotEmpty) _buildDetailRow('Keterangan', ket),
-                if (buktiUrl != null) ...[
-                  const SizedBox(height: 16),
-                  const Text('Bukti Absensi:', style: TextStyle(fontWeight: FontWeight.bold)),
-                  const SizedBox(height: 8),
-                  Container(
-                    height: 200,
-                    decoration: BoxDecoration(
-                      border: Border.all(color: Colors.grey),
-                      borderRadius: BorderRadius.circular(8),
-                    ),
-                    child: CachedNetworkImage(
-                      imageUrl: ApiConfig.getImageUrl(buktiUrl),
-                      httpHeaders: const {
-                        'ngrok-skip-browser-warning': 'true',
-                        'User-Agent': 'curl/8.0',
-                      },
-                      fit: BoxFit.contain,
-                      placeholder: (context, url) => const Center(
-                        child: CircularProgressIndicator(),
-                      ),
-                      errorWidget: (context, url, error) => const Center(
-                        child: Icon(Icons.broken_image, size: 50),
-                      ),
+      builder: (dialogCtx) => AlertDialog(
+        title: const Text('Detail Absensi'),
+        content: SingleChildScrollView(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              _detailRow('Tanggal', WibTimeUtils.formatTanggal(tanggal)),
+              _detailRow('Waktu', waktu == '-' ? '-' : '$waktu WIB'),
+              _detailRow('Status', status),
+              if (ket.isNotEmpty) _detailRow('Keterangan', ket),
+              if (buktiUrl != null && buktiUrl.isNotEmpty) ...[
+                const SizedBox(height: 12),
+                const Text(
+                  'Bukti Absensi:',
+                  style: TextStyle(fontWeight: FontWeight.bold),
+                ),
+                const SizedBox(height: 8),
+                SizedBox(
+                  height: 190,
+                  width: double.infinity,
+                  child: CachedNetworkImage(
+                    imageUrl: ApiConfig.getImageUrl(buktiUrl),
+                    httpHeaders: ApiConfig.imageHeaders,
+                    fit: BoxFit.contain,
+                    placeholder: (_, __) =>
+                        const Center(child: CircularProgressIndicator()),
+                    errorWidget: (_, __, ___) => const Center(
+                      child: Icon(Icons.broken_image, size: 48),
                     ),
                   ),
-                ],
+                ),
               ],
-            ),
+            ],
           ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(context),
-              child: const Text('Tutup'),
-            ),
-          ],
-        );
-      },
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogCtx).pop(),
+            child: const Text('Tutup'),
+          ),
+        ],
+      ),
     );
   }
 
-  Widget _buildDetailRow(String label, String value) {
+  Widget _detailRow(String label, String value) {
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 4.0),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           SizedBox(
-            width: 100,
+            width: 96,
             child: Text(
               '$label:',
               style: const TextStyle(fontWeight: FontWeight.bold),
             ),
           ),
-          Expanded(
-            child: Text(value),
-          ),
+          Expanded(child: Text(value)),
         ],
       ),
     );
@@ -347,6 +251,7 @@ class _RiwayatAbsensiPageState extends State<RiwayatAbsensiPage> {
 
   @override
   Widget build(BuildContext context) {
+    final nowYear = WibTimeUtils.nowWib().year;
     return Scaffold(
       appBar: AppBar(
         title: const Text('Riwayat Absensi'),
@@ -355,7 +260,7 @@ class _RiwayatAbsensiPageState extends State<RiwayatAbsensiPage> {
           IconButton(
             icon: const Icon(Icons.refresh),
             onPressed: () => _fetch(reset: true),
-          )
+          ),
         ],
       ),
       body: Column(
@@ -366,13 +271,15 @@ class _RiwayatAbsensiPageState extends State<RiwayatAbsensiPage> {
               children: [
                 Expanded(
                   child: DropdownButtonFormField<int>(
-                    value: _bulan,
+                    initialValue: _bulan,
                     decoration: const InputDecoration(labelText: 'Bulan'),
                     items: List.generate(12, (i) => i + 1)
-                        .map((b) => DropdownMenuItem(
-                              value: b,
-                              child: Text(_getMonthName(b)),
-                            ))
+                        .map(
+                          (b) => DropdownMenuItem(
+                            value: b,
+                            child: Text(_getMonthName(b)),
+                          ),
+                        )
                         .toList(),
                     onChanged: (v) {
                       if (v == null) return;
@@ -384,11 +291,15 @@ class _RiwayatAbsensiPageState extends State<RiwayatAbsensiPage> {
                 const SizedBox(width: 12),
                 Expanded(
                   child: DropdownButtonFormField<int>(
-                    value: _tahun,
+                    initialValue: _tahun,
                     decoration: const InputDecoration(labelText: 'Tahun'),
-                    items: List.generate(6, (i) => DateTime.now().year - i)
-                        .map((t) =>
-                            DropdownMenuItem(value: t, child: Text(t.toString())))
+                    items: List.generate(6, (i) => nowYear - i)
+                        .map(
+                          (t) => DropdownMenuItem(
+                            value: t,
+                            child: Text(t.toString()),
+                          ),
+                        )
                         .toList(),
                     onChanged: (v) {
                       if (v == null) return;
@@ -408,22 +319,26 @@ class _RiwayatAbsensiPageState extends State<RiwayatAbsensiPage> {
                   : _error != null
                       ? ListView(
                           children: [
-                            Center(
-                                child: Padding(
+                            Padding(
                               padding: const EdgeInsets.all(20.0),
-                              child: Text(_error!,
-                                  style: const TextStyle(color: Colors.red)),
-                            ))
+                              child: Text(
+                                _error!,
+                                style: const TextStyle(color: Colors.red),
+                                textAlign: TextAlign.center,
+                              ),
+                            ),
                           ],
                         )
                       : _items.isEmpty
                           ? ListView(
                               children: const [
-                                Center(
-                                    child: Padding(
+                                Padding(
                                   padding: EdgeInsets.all(20.0),
-                                  child: Text("Belum ada riwayat"),
-                                ))
+                                  child: Text(
+                                    'Belum ada riwayat pada periode ini.',
+                                    textAlign: TextAlign.center,
+                                  ),
+                                ),
                               ],
                             )
                           : ListView.separated(
@@ -436,77 +351,82 @@ class _RiwayatAbsensiPageState extends State<RiwayatAbsensiPage> {
                                   return const Padding(
                                     padding: EdgeInsets.all(16.0),
                                     child: Center(
-                                        child: CircularProgressIndicator()),
+                                      child: CircularProgressIndicator(),
+                                    ),
                                   );
                                 }
                                 final it = _items[index];
-                                final tanggal = (it is Map)
-                                    ? (it['tanggal']?.toString() ?? '-')
-                                    : '-';
-                                final waktu = (it is Map)
-                                    ? (it['waktu']?.toString() ?? '-')
-                                    : '-';
-                                final status = (it is Map)
-                                    ? (it['status']?.toString() ?? '-')
-                                    : '-';
-                                final ket = (it is Map)
-                                    ? (it['keterangan']?.toString() ?? '')
-                                    : '';
-                                final buktiUrl =
-                                    (it is Map) ? (it['bukti_url']?.toString()) : null;
+                                if (it is! Map) return const SizedBox.shrink();
+
+                                final tanggal = it['tanggal']?.toString() ?? '-';
+                                final waktu = WibTimeUtils.formatJam(
+                                  it['waktu'] ??
+                                      it['waktu_absen'] ??
+                                      it['jam_datang'],
+                                );
+                                final rawStatus = it['status']?.toString();
+                                final statusLabel =
+                                    AttendanceUiUtils.normalizeLabel(rawStatus);
+                                final statusColor =
+                                    AttendanceUiUtils.statusColor(rawStatus);
+                                final ket = it['keterangan']?.toString() ?? '';
+                                final buktiUrl = it['bukti_url']?.toString();
+
                                 return ListTile(
                                   leading: CircleAvatar(
                                     backgroundColor:
-                                        _statusColor(status).withOpacity(0.15),
+                                        statusColor.withValues(alpha: 0.15),
                                     child: Text(
-                                      _statusLetter(status),
+                                      AttendanceUiUtils.shortCode(rawStatus),
                                       style: TextStyle(
                                         fontWeight: FontWeight.bold,
                                         fontSize: 18,
-                                        color: _statusColor(status),
+                                        color: statusColor,
                                       ),
                                     ),
                                   ),
-                                  title: Text(_formatTanggal(tanggal)),
+                                  title: Text(WibTimeUtils.formatTanggal(tanggal)),
                                   subtitle: Column(
                                     crossAxisAlignment: CrossAxisAlignment.start,
                                     children: [
                                       Text(
-                                          'Status: $status • Jam: ${waktu == 'null' ? '-' : waktu}'),
-                                      if (ket.isNotEmpty) Text('Keterangan: $ket'),
+                                        'Status: $statusLabel • Jam: ${waktu == '-' ? '-' : '$waktu WIB'}',
+                                      ),
+                                      if (ket.isNotEmpty)
+                                        Text('Keterangan: $ket'),
                                     ],
                                   ),
-                                  trailing: buktiUrl != null
+                                  trailing: buktiUrl != null &&
+                                          buktiUrl.isNotEmpty
                                       ? InkWell(
                                           onTap: () => _viewBuktiImage(buktiUrl),
-                                          child: Container(
-                                            width: 50,
-                                            height: 50,
-                                            decoration: BoxDecoration(
-                                              borderRadius: BorderRadius.circular(8),
-                                              border: Border.all(color: Colors.grey.shade300),
-                                            ),
-                                            child: ClipRRect(
-                                              borderRadius: BorderRadius.circular(7),
-                                              child: CachedNetworkImage(
-                                                imageUrl: ApiConfig.getImageUrl(buktiUrl),
-                                                httpHeaders: const {
-                                                  'ngrok-skip-browser-warning': 'true',
-                                                  'User-Agent': 'curl/8.0',
-                                                },
-                                                fit: BoxFit.cover,
-                                                placeholder: (context, url) => const Center(
-                                                  child: SizedBox(
-                                                    width: 20,
-                                                    height: 20,
-                                                    child: CircularProgressIndicator(strokeWidth: 2),
+                                          child: ClipRRect(
+                                            borderRadius:
+                                                BorderRadius.circular(8),
+                                            child: CachedNetworkImage(
+                                              imageUrl: ApiConfig.getImageUrl(
+                                                buktiUrl,
+                                              ),
+                                              httpHeaders:
+                                                  ApiConfig.imageHeaders,
+                                              width: 48,
+                                              height: 48,
+                                              fit: BoxFit.cover,
+                                              placeholder: (_, __) =>
+                                                  const SizedBox(
+                                                width: 48,
+                                                height: 48,
+                                                child: Center(
+                                                  child:
+                                                      CircularProgressIndicator(
+                                                    strokeWidth: 2,
                                                   ),
                                                 ),
-                                                errorWidget: (_, __, ___) => const Icon(
-                                                  Icons.image,
-                                                  color: Colors.blue,
-                                                  size: 30,
-                                                ),
+                                              ),
+                                              errorWidget: (_, __, ___) =>
+                                                  const Icon(
+                                                Icons.image,
+                                                color: Colors.blue,
                                               ),
                                             ),
                                           ),

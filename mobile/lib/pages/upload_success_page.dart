@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 import 'dashboard_murid_page.dart';
 
 class UploadSuccessPage extends StatelessWidget {
-  const UploadSuccessPage({Key? key}) : super(key: key);
+  const UploadSuccessPage({super.key});
 
   @override
   Widget build(BuildContext context) {

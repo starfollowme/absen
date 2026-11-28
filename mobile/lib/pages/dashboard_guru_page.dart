@@ -1,13 +1,10 @@
 import 'package:flutter/material.dart';
-import 'dart:async';
-import 'package:intl/intl.dart';
-import 'package:flutter_absensi/pages/home_page.dart';
-import 'package:flutter_absensi/pages/profile_guru_page.dart';
-import 'package:flutter_absensi/services/api_service.dart';
-import 'login_page.dart';
+
+import 'home_page.dart';
+import 'profile_guru_page.dart';
 
 class DashboardGuruPage extends StatefulWidget {
-  const DashboardGuruPage({Key? key}) : super(key: key);
+  const DashboardGuruPage({super.key});
 
   @override
   State<DashboardGuruPage> createState() => _DashboardGuruPageState();
@@ -15,54 +12,15 @@ class DashboardGuruPage extends StatefulWidget {
 
 class _DashboardGuruPageState extends State<DashboardGuruPage> {
   int _selectedIndex = 0;
-  String _currentTime = '';
-  Timer? _clockTimer;
-  String? _userType;
 
-  // Daftar halaman yang akan ditampilkan
-  List<Widget> _pages = <Widget>[
-    const HomePage(),
-    const ProfilGuruPage(),
+  static const List<Widget> _pages = <Widget>[
+    HomePage(),
+    ProfilGuruPage(),
   ];
 
   void _onItemTapped(int index) {
-    setState(() {
-      _selectedIndex = index;
-    });
-  }
-
-  @override
-  void initState() {
-    super.initState();
-    _startClock();
-    _checkUserType();
-  }
-
-  void _checkUserType() async {
-    final userType = await ApiService().getUserType();
-    setState(() {
-      _userType = userType;
-    });
-  }
-
-  void _startClock() {
-    void tick() {
-      final now = DateTime.now();
-      final fmt = DateFormat('HH:mm:ss');
-      if (!mounted) return;
-      setState(() {
-        _currentTime = fmt.format(now);
-      });
-    }
-    tick();
-    _clockTimer?.cancel();
-    _clockTimer = Timer.periodic(const Duration(seconds: 1), (_) => tick());
-  }
-
-  @override
-  void dispose() {
-    _clockTimer?.cancel();
-    super.dispose();
+    if (_selectedIndex == index) return;
+    setState(() => _selectedIndex = index);
   }
 
   @override
@@ -80,15 +38,15 @@ class _DashboardGuruPageState extends State<DashboardGuruPage> {
             decoration: BoxDecoration(
               gradient: LinearGradient(
                 colors: [
-                  Colors.white.withOpacity(0.08),
-                  Colors.white.withOpacity(0.02),
+                  Colors.white.withValues(alpha: 0.08),
+                  Colors.white.withValues(alpha: 0.02),
                 ],
                 begin: Alignment.topLeft,
                 end: Alignment.bottomRight,
               ),
             ),
             child: const Text(
-              'Semoga harimu menyenangkan 😊',
+              'Semoga harimu menyenangkan',
               style: TextStyle(color: Colors.white, fontSize: 12),
             ),
           ),
@@ -98,21 +56,17 @@ class _DashboardGuruPageState extends State<DashboardGuruPage> {
         index: _selectedIndex,
         children: _pages,
       ),
-      bottomNavigationBar: NavigationBar(
-        selectedIndex: _selectedIndex,
-        onDestinationSelected: _onItemTapped,
-        indicatorColor: const Color(0xFF508eeb).withOpacity(0.2),
-        backgroundColor: Colors.white,
-        elevation: 10,
-        destinations: const [
-          NavigationDestination(
-            icon: Icon(Icons.home_outlined),
-            selectedIcon: Icon(Icons.home, color: Color(0xFF508eeb)),
+      bottomNavigationBar: BottomNavigationBar(
+        currentIndex: _selectedIndex,
+        onTap: _onItemTapped,
+        selectedItemColor: const Color(0xFF508eeb),
+        items: const <BottomNavigationBarItem>[
+          BottomNavigationBarItem(
+            icon: Icon(Icons.home),
             label: 'Beranda',
           ),
-          NavigationDestination(
-            icon: Icon(Icons.person_outline),
-            selectedIcon: Icon(Icons.person, color: Color(0xFF508eeb)),
+          BottomNavigationBarItem(
+            icon: Icon(Icons.person),
             label: 'Profil',
           ),
         ],

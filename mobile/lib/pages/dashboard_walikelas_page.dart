@@ -1,107 +1,50 @@
+import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
-import 'package:shared_preferences/shared_preferences.dart';
 
-// Assuming these files exist in your project structure
-import 'package:flutter_absensi/services/api_service.dart';
-import 'package:flutter_absensi/utils/error_handler.dart';
-import 'package:flutter_absensi/config/api_config.dart';
-import 'login_walikelas_page.dart';
+import '../config/api_config.dart';
+import '../services/api_service.dart';
+import '../utils/attendance_ui_utils.dart';
+import '../utils/error_handler.dart';
+import '../utils/wib_time_utils.dart';
+import '../widgets/change_password_dialog.dart';
+import 'role_select_page.dart';
 import 'scan_qr.dart';
 import 'settings_page.dart';
-import 'profile_guru_page.dart';
 
 class DashboardWalikelasPage extends StatefulWidget {
-  const DashboardWalikelasPage({Key? key}) : super(key: key);
+  const DashboardWalikelasPage({super.key});
 
   @override
-  _DashboardWalikelasPageState createState() => _DashboardWalikelasPageState();
+  State<DashboardWalikelasPage> createState() => _DashboardWalikelasPageState();
 }
 
 class _DashboardWalikelasPageState extends State<DashboardWalikelasPage> {
   int _selectedIndex = 0;
 
-  // User data
-  String _userName = 'Memuat...';
-  String _userNip = 'Memuat...';
-  String _email = 'Memuat...';
-  String _alamat = 'Memuat...';
-  String _noTelepon = 'Memuat...';
-  String _jabatan = 'Memuat...';
-  String _kelasName = 'Memuat...';
-  int _kelasId = 0;
-  String _currentDate = '';
+  String _userName = 'Loading...';
+  String _userNip = '-';
+  String _kelasName = '-';
+  late DateTime _selectedDate;
   bool _isLoading = true;
   String? _errorMessage;
-  String? _imageErrorMessage;
 
-  // Daily attendance data
-  List<Map<String, dynamic>> _dailyAttendance = [];
-  Map<String, int> _dailyStats = {};
-  String _selectedDate = '';
-
-  // Monthly stats data
-  Map<String, int> _monthlyStats = {};
-
-  // Documents data
-  List<Map<String, dynamic>> _documents = [];
-  bool _documentsLoading = false;
-
-  // Students data
-  List<Map<String, dynamic>> _students = [];
+  List<dynamic> _students = [];
+  List<dynamic> _dailyAttendance = [];
+  Map<String, dynamic> _monthlyStats = {};
+  List<dynamic> _documents = [];
 
   @override
   void initState() {
     super.initState();
-    _setCurrentDate();
-    _selectedDate = DateFormat('yyyy-MM-dd').format(DateTime.now().toUtc().add(const Duration(hours: 7)));
-    _loadNgrokUrl();
-    Future.delayed(Duration.zero, _fetchInitialData);
+    _selectedDate = WibTimeUtils.nowWib();
+    _fetchInitialData();
   }
 
-  @override
-  void dispose() {
-    super.dispose();
-  }
-
-  Future<void> _loadNgrokUrl() async {
-    try {
-      final prefs = await SharedPreferences.getInstance();
-      final ngrokUrl = prefs.getString('ngrok_url');
-
-      if (ngrokUrl != null && ngrokUrl.isNotEmpty) {
-        await ApiService().discoverNgrokUrl(ngrokUrl);
-      } else {
-        // Fallback to a default URL if none is saved
-        const defaultUrl = 'https://66af96b38f4b.ngrok-free.app';
-        await ApiService().discoverNgrokUrl(defaultUrl);
-        await prefs.setString('ngrok_url', defaultUrl);
-      }
-    } catch (e) {
-      print('Error loading ngrok URL: ${e.toString()}');
-      // Non-critical error, don't show to user
-    }
-  }
-
-  void _setCurrentDate() {
-    final now = DateTime.now().toUtc().add(const Duration(hours: 7));
-    final formatter = DateFormat('EEEE, d MMMM yyyy', 'id_ID');
-    setState(() {
-      _currentDate = formatter.format(now);
-    });
-  }
-
-  String _formatTimeToWIB(String? timeString) {
-    if (timeString == null || timeString.isEmpty) {
-      return '-';
-    }
-    try {
-      DateTime parsedTime = DateTime.parse(timeString).toLocal();
-      final wibTime = parsedTime.add(const Duration(hours: 7));
-      return DateFormat('HH:mm:ss').format(wibTime);
-    } catch (e) {
-      return timeString;
-    }
+  int _toInt(dynamic value) {
+    if (value is int) return value;
+    if (value is num) return value.toInt();
+    return int.tryParse(value?.toString() ?? '') ?? 0;
   }
 
   Future<void> _fetchInitialData() async {
@@ -112,675 +55,438 @@ class _DashboardWalikelasPageState extends State<DashboardWalikelasPage> {
     });
 
     try {
-      await _fetchUserData();
-      // Fetch students first to get class ID
-      await _fetchStudents();
-
-      // Now fetch other data if we have a valid class ID
-      if (_kelasId != 0) {
-        await Future.wait([
-          _fetchDailyAttendance(),
-          _fetchMonthlyStats(),
-          _fetchDocuments(),
-        ]);
-      }
-    } catch (e) {
-        if (mounted) {
-            setState(() {
-                _errorMessage = 'Gagal memuat data awal: ${e.toString()}';
-            });
-        }
-    } finally {
-        if (mounted) {
-            setState(() {
-                _isLoading = false;
-            });
-        }
-    }
-  }
-
-  Future<void> _fetchUserData() async {
-    try {
       final token = await ApiService().getToken();
       if (token == null || token.isEmpty) {
-        _handleTokenExpired();
+        _handleSessionEnded();
         return;
       }
 
-      final response = await ApiService().getWalikelasData();
-      if (!mounted) return;
-
-      if (response['success'] == true) {
-        final user = response['user'];
-        setState(() {
-          _userName = user['name'] ?? 'Wali Kelas';
-          _userNip = user['nip'] ?? 'NIP tidak tersedia';
-          _email = user['email'] ?? 'Email tidak tersedia';
-          _alamat = user['alamat'] ?? 'Alamat tidak tersedia';
-          _noTelepon = user['no_telepon'] ?? 'No telepon tidak tersedia';
-          _jabatan = user['jabatan'] ?? 'Wali Kelas';
-        });
-      } else {
-        if (response['message']?.contains('token') ?? false) {
-           _handleTokenExpired();
-        } else {
-            setState(() => _errorMessage = response['message'] ?? 'Gagal memuat data user');
-        }
-      }
+      await Future.wait([
+        _fetchWalikelasData(),
+        _fetchStudents(),
+        _fetchDailyAttendance(),
+        _fetchMonthlyStats(),
+        _fetchDocuments(),
+      ]);
     } catch (e) {
-      if (mounted) setState(() => _errorMessage = 'Error: ${e.toString()}');
+      if (mounted) {
+        setState(() => _errorMessage = ErrorHandler.getErrorMessage(e));
+      }
+    } finally {
+      if (mounted) {
+        setState(() => _isLoading = false);
+      }
+    }
+  }
+
+  Future<void> _fetchWalikelasData() async {
+    final res = await ApiService().getWalikelasUser();
+    if (!mounted) return;
+    if (res['status_code'] == 401) {
+      _handleSessionEnded();
+      return;
+    }
+
+    if (res['success'] == true && res['user'] is Map) {
+      final user = res['user'] as Map;
+      setState(() {
+        _userName = (user['name'] ?? user['nama'])?.toString() ?? 'Wali Kelas';
+        _userNip = user['nip']?.toString() ?? '-';
+        if (user['kelas'] is Map) {
+          _kelasName = user['kelas']['nama_kelas']?.toString() ?? '-';
+        }
+      });
+    } else {
+      setState(() {
+        _errorMessage = res['message']?.toString() ?? 'Gagal memuat profil';
+      });
     }
   }
 
   Future<void> _fetchStudents() async {
-    try {
-      final response = await ApiService().getWalikelasStudents();
-      if (!mounted) return;
-
-      if (response['success'] == true) {
-        final kelasData = response['kelas'];
-        final data = response['data'];
-        setState(() {
-          _students = data is Iterable ? List<Map<String, dynamic>>.from(data) : [];
-          if (kelasData != null) {
-            _kelasName = kelasData['nama_kelas'] ?? 'Nama Kelas Tidak Ada';
-            _kelasId = kelasData['id'] ?? 0;
-          }
-        });
-      } else {
-        setState(() => _errorMessage = response['message'] ?? 'Gagal memuat data siswa');
-      }
-    } catch (e) {
-      if (mounted) setState(() => _errorMessage = 'Error: ${e.toString()}');
+    final res = await ApiService().getWalikelasStudents();
+    if (!mounted) return;
+    if (res['success'] == true && res['data'] is List) {
+      setState(() {
+        _students = List<dynamic>.from(res['data'] as List);
+        if (res['kelas'] is Map && res['kelas']['nama_kelas'] != null) {
+          _kelasName = res['kelas']['nama_kelas'].toString();
+        }
+      });
     }
   }
 
   Future<void> _fetchDailyAttendance() async {
-    try {
-      final response = await ApiService().getWalikelasDailyAttendance(tanggal: _selectedDate);
-      if (!mounted) return;
+    final dateStr = DateFormat('yyyy-MM-dd').format(_selectedDate);
+    final res =
+        await ApiService().getWalikelasDailyAttendance(tanggal: dateStr);
+    if (!mounted) return;
 
-      if (response['success'] == true) {
-        final data = response['data'];
-        final stats = response['stats'];
-        setState(() {
-          _dailyAttendance = data is Iterable ? List<Map<String, dynamic>>.from(data) : [];
-          _dailyStats = stats is Map ? Map<String, int>.from(stats.map((k, v) => MapEntry(k, v as int))) : {};
-        });
-      } else {
-        setState(() => _errorMessage = response['message'] ?? 'Gagal memuat absen harian');
-      }
-    } catch (e) {
-       // Silently fail is okay for this widget
-       print("Error fetching daily attendance: ${e.toString()}");
+    if (res['success'] == true && res['data'] is List) {
+      setState(() {
+        _dailyAttendance = List<dynamic>.from(res['data'] as List);
+      });
     }
   }
 
   Future<void> _fetchMonthlyStats() async {
-    try {
-      final now = DateTime.now();
-      final response = await ApiService().getWalikelasMonthlyStats(
-        bulan: now.month,
-        tahun: now.year,
-      );
-      if (!mounted) return;
+    final nowWib = WibTimeUtils.nowWib();
+    final res = await ApiService().getWalikelasMonthlyStats(
+      month: nowWib.month,
+      year: nowWib.year,
+    );
+    if (!mounted) return;
 
-      if (response['success'] == true) {
-        final stats = response['overall_stats'];
-        setState(() {
-          _monthlyStats = stats is Map ? Map<String, int>.from(stats.map((k, v) => MapEntry(k, v as int))) : {};
+    if (res['success'] == true) {
+      final overall = res['overall_stats'];
+      if (overall is Map) {
+        final stats = <String, dynamic>{
+          'total_murid': _students.length,
+        };
+        overall.forEach((k, v) {
+          stats[k.toString()] = _toInt(v);
         });
-      } else {
-        setState(() => _errorMessage = response['message'] ?? 'Gagal memuat rekap bulanan');
+        setState(() => _monthlyStats = stats);
       }
-    } catch (e) {
-      // Silently fail is okay for this widget
-      print("Error fetching monthly stats: ${e.toString()}");
     }
   }
 
   Future<void> _fetchDocuments() async {
+    final dateStr = DateFormat('yyyy-MM-dd').format(_selectedDate);
+    final res = await ApiService().getWalikelasDocuments(tanggal: dateStr);
     if (!mounted) return;
-    setState(() => _documentsLoading = true);
 
-    try {
-      final response = await ApiService().getWalikelasUploadedDocuments(tanggal: _selectedDate);
-      if (!mounted) return;
-      if (response['success'] == true) {
-        final data = response['data'];
-        setState(() {
-          _documents = data is Iterable ? List<Map<String, dynamic>>.from(data) : [];
-        });
-      } else {
-        setState(() => _errorMessage = response['message'] ?? 'Gagal memuat dokumen');
-      }
-    } catch (e) {
-      if (mounted) setState(() => _errorMessage = 'Error memuat dokumen: ${e.toString()}');
-    } finally {
-      if (mounted) setState(() => _documentsLoading = false);
+    if (res['success'] == true && res['data'] is List) {
+      setState(() {
+        _documents = List<dynamic>.from(res['data'] as List);
+      });
     }
   }
 
-  void _logout() async {
+  void _handleSessionEnded() {
+    if (!mounted) return;
+    ApiService().clearSession();
+    Navigator.pushAndRemoveUntil(
+      context,
+      MaterialPageRoute(builder: (_) => const RoleSelectPage()),
+      (route) => false,
+    );
+  }
+
+  Future<void> _logout() async {
     try {
       await ApiService().logout();
       if (!mounted) return;
-      // Clear local storage
-      final prefs = await SharedPreferences.getInstance();
-      await prefs.clear();
-
-      Navigator.of(context).pushAndRemoveUntil(
-        MaterialPageRoute(builder: (context) => const LoginWalikelasPage()),
+      Navigator.pushAndRemoveUntil(
+        context,
+        MaterialPageRoute(builder: (_) => const RoleSelectPage()),
         (route) => false,
       );
     } catch (e) {
-      if (!mounted) return;
-      ErrorHandler.showErrorSnackBar(context, 'Error saat logout: ${e.toString()}');
+      if (mounted) {
+        ErrorHandler.showErrorSnackBar(
+          context,
+          'Error saat logout: ${ErrorHandler.getErrorMessage(e)}',
+        );
+      }
     }
   }
 
-  Future<void> _changePassword() async {
-    final result = await _showChangePasswordDialog();
-    if (result == null || !mounted) return;
-
-    try {
-        final response = await ApiService().changePassword(result['currentPassword']!, result['newPassword']!);
-        if (!mounted) return;
-
-        if (response['success'] == true) {
-            ScaffoldMessenger.of(context).showSnackBar(
-                const SnackBar(content: Text('Password berhasil diubah'), backgroundColor: Colors.green),
-            );
-        } else {
-            ScaffoldMessenger.of(context).showSnackBar(
-                SnackBar(content: Text(response['message'] ?? 'Gagal mengubah password'), backgroundColor: Colors.red),
-            );
-        }
-    } catch (e) {
-        if (!mounted) return;
-        ErrorHandler.showErrorSnackBar(context, e.toString());
-    }
-  }
-
-  Future<Map<String, String>?> _showChangePasswordDialog() async {
-    final currentPasswordController = TextEditingController();
-    final newPasswordController = TextEditingController();
-    final confirmPasswordController = TextEditingController();
-
-    // Add variables to control password visibility
-    bool _obscureCurrentPassword = true;
-    bool _obscureNewPassword = true;
-    bool _obscureConfirmPassword = true;
-
-    return showDialog<Map<String, String>>(
+  Future<void> _pickDate() async {
+    final picked = await showDatePicker(
       context: context,
-      builder: (context) {
-        // Use StatefulBuilder to manage state inside the dialog
-        return StatefulBuilder(
-          builder: (context, setState) {
-            return AlertDialog(
-              title: const Text('Ubah Password'),
-              content: Column(
-                mainAxisSize: MainAxisSize.min,
+      initialDate: _selectedDate,
+      firstDate: DateTime(2020),
+      lastDate: WibTimeUtils.nowWib(),
+    );
+    if (picked != null && mounted) {
+      setState(() => _selectedDate = picked);
+      await Future.wait([_fetchDailyAttendance(), _fetchDocuments()]);
+    }
+  }
+
+  Future<void> _showUpdateStatusDialog(Map student) async {
+    final muridId = _toInt(student['murid_id']);
+    if (muridId <= 0) return;
+
+    final currentNormalized =
+        AttendanceUiUtils.normalizeLabel(student['status']?.toString());
+    const allowed = ['Hadir', 'Terlambat', 'Izin', 'Sakit', 'Alpha'];
+    var selected =
+        allowed.contains(currentNormalized) ? currentNormalized : 'Hadir';
+
+    final confirmed = await showDialog<String>(
+      context: context,
+      builder: (dialogCtx) => StatefulBuilder(
+        builder: (ctx, setDialogState) => AlertDialog(
+          title: Text('Ubah Status • ${student['nama'] ?? ''}'),
+          content: DropdownButtonFormField<String>(
+            initialValue: selected,
+            decoration: const InputDecoration(
+              labelText: 'Status Kehadiran',
+              border: OutlineInputBorder(),
+            ),
+            items: allowed
+                .map(
+                  (st) => DropdownMenuItem(
+                    value: st,
+                    child: Row(
+                      children: [
+                        Icon(
+                          AttendanceUiUtils.statusIcon(st),
+                          color: AttendanceUiUtils.statusColor(st),
+                          size: 18,
+                        ),
+                        const SizedBox(width: 8),
+                        Text(st),
+                      ],
+                    ),
+                  ),
+                )
+                .toList(),
+            onChanged: (v) {
+              if (v != null) setDialogState(() => selected = v);
+            },
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(dialogCtx).pop(),
+              child: const Text('Batal'),
+            ),
+            ElevatedButton(
+              onPressed: () => Navigator.of(dialogCtx).pop(selected),
+              style: ElevatedButton.styleFrom(
+                backgroundColor: const Color(0xFF508eeb),
+                foregroundColor: Colors.white,
+              ),
+              child: const Text('Simpan'),
+            ),
+          ],
+        ),
+      ),
+    );
+
+    if (confirmed == null || !mounted) return;
+
+    ErrorHandler.showLoadingDialog(context, 'Menyimpan perubahan...');
+    final res = await ApiService().absensiManual(
+      muridId: muridId,
+      status: confirmed,
+    );
+    if (!mounted) return;
+    ErrorHandler.hideLoadingDialog(context);
+
+    if (res['success'] == true) {
+      ErrorHandler.showSuccessSnackBar(
+        context,
+        res['message']?.toString() ?? 'Status absensi diperbarui.',
+      );
+      await _fetchDailyAttendance();
+      await _fetchMonthlyStats();
+    } else {
+      ErrorHandler.showErrorSnackBar(
+        context,
+        res['message']?.toString() ?? 'Gagal memperbarui status.',
+      );
+    }
+  }
+
+  void _showPhotoDialog(String? rawUrl, String? studentName) {
+    final fullUrl = ApiConfig.getImageUrl(rawUrl);
+    if (fullUrl.isEmpty) {
+      ErrorHandler.showErrorSnackBar(context, 'Foto bukti tidak tersedia');
+      return;
+    }
+
+    showDialog<void>(
+      context: context,
+      builder: (dialogCtx) => Dialog(
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Container(
+              padding: const EdgeInsets.all(14),
+              decoration: const BoxDecoration(
+                color: Color(0xFF508eeb),
+                borderRadius: BorderRadius.vertical(top: Radius.circular(16)),
+              ),
+              child: Row(
                 children: [
-                  TextField(
-                    controller: currentPasswordController,
-                    decoration: InputDecoration(
-                      labelText: 'Password Saat Ini',
-                      border: const OutlineInputBorder(),
-                      suffixIcon: IconButton(
-                        icon: Icon(
-                          _obscureCurrentPassword ? Icons.visibility : Icons.visibility_off,
-                        ),
-                        onPressed: () {
-                          setState(() {
-                            _obscureCurrentPassword = !_obscureCurrentPassword;
-                          });
-                        },
+                  const Icon(Icons.photo_library, color: Colors.white),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Text(
+                      studentName?.isNotEmpty == true
+                          ? 'Bukti • $studentName'
+                          : 'Bukti Izin/Sakit',
+                      style: const TextStyle(
+                        color: Colors.white,
+                        fontWeight: FontWeight.bold,
                       ),
                     ),
-                    obscureText: _obscureCurrentPassword,
                   ),
-                  const SizedBox(height: 16),
-                  TextField(
-                    controller: newPasswordController,
-                    decoration: InputDecoration(
-                      labelText: 'Password Baru',
-                      border: const OutlineInputBorder(),
-                      suffixIcon: IconButton(
-                        icon: Icon(
-                          _obscureNewPassword ? Icons.visibility : Icons.visibility_off,
-                        ),
-                        onPressed: () {
-                          setState(() {
-                            _obscureNewPassword = !_obscureNewPassword;
-                          });
-                        },
-                      ),
-                    ),
-                    obscureText: _obscureNewPassword,
-                  ),
-                  const SizedBox(height: 16),
-                  TextField(
-                    controller: confirmPasswordController,
-                    decoration: InputDecoration(
-                      labelText: 'Konfirmasi Password Baru',
-                      border: const OutlineInputBorder(),
-                      suffixIcon: IconButton(
-                        icon: Icon(
-                          _obscureConfirmPassword ? Icons.visibility : Icons.visibility_off,
-                        ),
-                        onPressed: () {
-                          setState(() {
-                            _obscureConfirmPassword = !_obscureConfirmPassword;
-                          });
-                        },
-                      ),
-                    ),
-                    obscureText: _obscureConfirmPassword,
+                  IconButton(
+                    icon: const Icon(Icons.close, color: Colors.white),
+                    onPressed: () => Navigator.of(dialogCtx).pop(),
                   ),
                 ],
               ),
-              actions: [
-                TextButton(
-                  onPressed: () => Navigator.pop(context),
-                  child: const Text('Batal'),
+            ),
+            SizedBox(
+              height: 320,
+              width: double.infinity,
+              child: InteractiveViewer(
+                child: CachedNetworkImage(
+                  imageUrl: fullUrl,
+                  httpHeaders: ApiConfig.imageHeaders,
+                  fit: BoxFit.contain,
+                  placeholder: (_, __) =>
+                      const Center(child: CircularProgressIndicator()),
+                  errorWidget: (_, __, ___) => const Center(
+                    child: Column(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        Icon(Icons.broken_image, size: 54, color: Colors.grey),
+                        SizedBox(height: 8),
+                        Text('Gagal memuat gambar'),
+                      ],
+                    ),
+                  ),
                 ),
-                ElevatedButton(
-                  onPressed: () {
-                    if (newPasswordController.text != confirmPasswordController.text) {
-                      ScaffoldMessenger.of(context).showSnackBar(
-                        const SnackBar(content: Text('Password baru dan konfirmasi tidak cocok')),
-                      );
-                      return;
-                    }
-                    if (currentPasswordController.text.isEmpty || newPasswordController.text.isEmpty) {
-                        ScaffoldMessenger.of(context).showSnackBar(
-                        const SnackBar(content: Text('Semua field harus diisi')),
-                      );
-                      return;
-                    }
-                    Navigator.pop(context, {
-                      'currentPassword': currentPasswordController.text,
-                      'newPassword': newPasswordController.text,
-                    });
-                  },
-                  child: const Text('Simpan'),
-                ),
-              ],
-            );
-          },
-        );
-      },
+              ),
+            ),
+          ],
+        ),
+      ),
     );
   }
 
   Widget _buildBerandaPage() {
+    final dateLabel = DateFormat('EEEE, d MMMM yyyy', 'id_ID').format(
+      _selectedDate,
+    );
+    final isTodaySelected = DateFormat('yyyy-MM-dd').format(_selectedDate) ==
+        DateFormat('yyyy-MM-dd').format(WibTimeUtils.nowWib());
+
     return RefreshIndicator(
       onRefresh: _fetchInitialData,
       child: SingleChildScrollView(
-        padding: const EdgeInsets.all(16.0),
         physics: const AlwaysScrollableScrollPhysics(),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            const Text(
-              'Selamat Datang, Wali Kelas!',
-              style: TextStyle(fontSize: 24, fontWeight: FontWeight.bold),
-            ),
-            const SizedBox(height: 20),
-            _buildProfilWalikelas(),
-            const SizedBox(height: 20),
-            _buildScanQRButton(),
-            const SizedBox(height: 20),
-            _buildQuickStats(),
-            const SizedBox(height: 20),
-            _buildRecentActivity(),
-            const SizedBox(height: 20),
-            const Text(
-              'Absensi Harian',
-              style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
-            ),
-            const SizedBox(height: 8),
-            _buildDatePickerCard(),
-            const SizedBox(height: 8),
-             _isLoading && _dailyAttendance.isEmpty
-            ? const Center(child: CircularProgressIndicator())
-            : _dailyAttendance.isEmpty
-                ? const Center(child: Text("Tidak ada data absensi untuk tanggal ini."))
-                : ListView.builder(
-                    shrinkWrap: true,
-                    physics: const NeverScrollableScrollPhysics(),
-                    itemCount: _dailyAttendance.length,
-                    itemBuilder: (context, index) {
-                      final student = _dailyAttendance[index];
-                      return _buildStudentAttendanceCard(student);
-                    },
-                  ),
-            if (_errorMessage != null) ...[
-              const SizedBox(height: 20),
-              _buildErrorCard(context),
-            ],
-          ],
-        ),
-      ),
-    );
-  }
-
-  Widget _buildProfilPage() {
-    return RefreshIndicator(
-      onRefresh: _fetchUserData,
-      child: SingleChildScrollView(
         padding: const EdgeInsets.all(16.0),
-        physics: const AlwaysScrollableScrollPhysics(),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            const Text(
-              'Profil Wali Kelas',
-              style: TextStyle(fontSize: 24, fontWeight: FontWeight.bold),
-            ),
-            const SizedBox(height: 24),
-            Card(
-              elevation: 4,
-              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-              child: Padding(
-                padding: const EdgeInsets.all(16.0),
-                child: Row(
-                  children: [
-                    const CircleAvatar(
-                      radius: 40,
-                      backgroundColor: Color(0xFF508EEB),
-                      child: Icon(Icons.school, size: 40, color: Colors.white),
-                    ),
-                    const SizedBox(width: 16),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            _userName,
-                            style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 20),
-                          ),
-                          const SizedBox(height: 4),
-                          Text(
-                            'NIP: $_userNip',
-                            style: const TextStyle(fontSize: 16, color: Colors.black54),
-                          ),
-                          const SizedBox(height: 4),
-                          Text(
-                            _jabatan,
-                            style: const TextStyle(fontSize: 14, color: Colors.grey),
-                          ),
-                          const SizedBox(height: 4),
-                          Text(
-                            'Wali Kelas: $_kelasName',
-                            style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ),
-            const SizedBox(height: 24),
-            Card(
-              elevation: 4,
-              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-              child: Padding(
-                padding: const EdgeInsets.all(16.0),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    const Text(
-                      'Informasi Kontak',
-                      style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
-                    ),
-                    const SizedBox(height: 16),
-                    _buildInfoRow('Email', _email),
-                    _buildInfoRow('Alamat', _alamat),
-                    _buildInfoRow('No. Telepon', _noTelepon),
-                  ],
-                ),
-              ),
-            ),
-            const SizedBox(height: 24),
-            ElevatedButton.icon(
-              onPressed: _changePassword,
-              icon: const Icon(Icons.lock),
-              label: const Text('Ubah Password'),
-              style: ElevatedButton.styleFrom(
-                backgroundColor: Colors.blue,
-                foregroundColor: Colors.white,
-                padding: const EdgeInsets.symmetric(vertical: 16),
-                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-                textStyle: const TextStyle(fontSize: 16),
-              ),
-            ),
-            const SizedBox(height: 16),
-            ElevatedButton.icon(
-              onPressed: _logout,
-              icon: const Icon(Icons.logout),
-              label: const Text('Logout'),
-              style: ElevatedButton.styleFrom(
-                backgroundColor: Colors.redAccent,
-                foregroundColor: Colors.white,
-                padding: const EdgeInsets.symmetric(vertical: 16),
-                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-                textStyle: const TextStyle(fontSize: 16),
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  Widget _buildInfoRow(String label, String value) {
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 12.0),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(
-            label,
-            style: const TextStyle(fontSize: 14, color: Colors.grey),
-          ),
-          const SizedBox(height: 4),
-          Text(
-            value,
-            style: const TextStyle(fontSize: 16),
-          ),
-          const Divider(),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildDatePickerCard() {
-    final display = DateFormat('dd/MM/yyyy').format(DateTime.parse(_selectedDate));
-    return Container(
-      margin: const EdgeInsets.only(bottom: 8),
-      child: Card(
-        elevation: 4,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-        child: InkWell(
-          onTap: _pickDate,
-          borderRadius: BorderRadius.circular(12),
-          child: Padding(
-            padding: const EdgeInsets.all(16.0),
-            child: Row(
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
-                Container(
-                  padding: const EdgeInsets.all(10),
-                  decoration: BoxDecoration(
-                    color: const Color(0xFF508eeb).withOpacity(0.1),
-                    borderRadius: BorderRadius.circular(10),
-                  ),
-                  child: const Icon(Icons.calendar_today, color: Color(0xFF508eeb)),
-                ),
-                const SizedBox(width: 16),
-                const Expanded(
+                Expanded(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text(
-                        'Pilih Tanggal',
+                      const Text(
+                        'Selamat Datang!',
                         style: TextStyle(
-                          fontSize: 16,
-                          fontWeight: FontWeight.w600,
+                          fontSize: 26,
+                          fontWeight: FontWeight.bold,
                         ),
                       ),
-                      SizedBox(height: 4),
                       Text(
-                        'Ubah tanggal untuk melihat rekap absensi',
-                        style: TextStyle(fontSize: 12, color: Colors.grey),
-                      ),
-                    ],
-                  ),
-                ),
-                Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-                  decoration: BoxDecoration(
-                    color: const Color(0xFF508eeb).withOpacity(0.08),
-                    borderRadius: BorderRadius.circular(20),
-                    border: Border.all(color: const Color(0xFF508eeb).withOpacity(0.25)),
-                  ),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      const Icon(Icons.event, size: 16, color: Color(0xFF508eeb)),
-                      const SizedBox(width: 6),
-                      Text(
-                        display,
+                        '$_userName • Kelas $_kelasName',
                         style: const TextStyle(
-                          color: Color(0xFF508eeb),
-                          fontWeight: FontWeight.w700,
+                          fontSize: 14,
+                          color: Colors.black54,
                         ),
                       ),
                     ],
                   ),
                 ),
-                const SizedBox(width: 8),
-                const Icon(Icons.arrow_forward_ios, size: 16, color: Colors.grey),
+                OutlinedButton.icon(
+                  onPressed: _pickDate,
+                  icon: const Icon(Icons.calendar_today, size: 16),
+                  label: Text(DateFormat('d MMM', 'id_ID').format(_selectedDate)),
+                ),
               ],
             ),
-          ),
-        ),
-      ),
-    );
-  }
-
-  Future<void> _pickDate() async {
-    final initial = DateTime.tryParse(_selectedDate) ?? DateTime.now();
-    final DateTime? date = await showDatePicker(
-      context: context,
-      initialDate: initial,
-      firstDate: DateTime.now().subtract(const Duration(days: 365)),
-      lastDate: DateTime.now(),
-      builder: (context, child) {
-        return Theme(
-          data: Theme.of(context).copyWith(
-            colorScheme: const ColorScheme.light(
-              primary: Color(0xFF508eeb),
-              onPrimary: Colors.white,
-              surface: Colors.white,
-              onSurface: Colors.black,
+            const SizedBox(height: 8),
+            Text(
+              dateLabel,
+              style: const TextStyle(color: Colors.grey, fontSize: 13),
             ),
-          ),
-          child: child!,
-        );
-      },
-    );
-    if (date != null) {
-      setState(() {
-        _selectedDate = DateFormat('yyyy-MM-dd').format(date);
-      });
-      _fetchDailyAttendance();
-      _fetchDocuments();
-    }
-  }
-
-  Widget _buildProfilWalikelas() {
-    return Card(
-      elevation: 4,
-      color: const Color(0xFFD1E1FB),
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-      child: Padding(
-        padding: const EdgeInsets.all(16.0),
-        child: Row(
-          children: [
-            CircleAvatar(
-              radius: 30,
-              backgroundColor: Colors.blue.shade100,
-              child: const Icon(Icons.school, size: 40, color: Color(0xFF508eeb)),
+            const SizedBox(height: 14),
+            if (_errorMessage != null) _buildErrorCard(),
+            _buildMonthlyStatsCard(),
+            const SizedBox(height: 16),
+            const Text(
+              'Kehadiran Siswa',
+              style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
             ),
-            const SizedBox(width: 16),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    _userName,
-                    style: const TextStyle(
-                      fontSize: 18,
-                      fontWeight: FontWeight.bold,
-                      color: Colors.black87,
-                    ),
+            const SizedBox(height: 8),
+            if (_dailyAttendance.isEmpty)
+              const Card(
+                child: Padding(
+                  padding: EdgeInsets.all(20),
+                  child: Text(
+                    'Belum ada data siswa atau absensi pada tanggal ini.',
+                    textAlign: TextAlign.center,
                   ),
-                  const SizedBox(height: 4),
-                  Text(
-                    'NIP: $_userNip',
-                    style: const TextStyle(fontSize: 14),
-                  ),
-                  const SizedBox(height: 4),
-                  Text(
-                    'Jabatan: $_jabatan',
-                    style: const TextStyle(fontSize: 14),
-                  ),
-                  const SizedBox(height: 4),
-                  Text(
-                    'Wali Kelas: $_kelasName',
-                    style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600),
-                  ),
-                  const SizedBox(height: 4),
-                  Text(
-                    _currentDate,
-                    style: const TextStyle(fontSize: 12, fontStyle: FontStyle.italic),
-                  ),
-                ],
-              ),
-            ),
+                ),
+              )
+            else
+              ..._dailyAttendance.map((raw) {
+                if (raw is! Map) return const SizedBox.shrink();
+                return _buildStudentCard(raw, canEdit: isTodaySelected);
+              }),
           ],
         ),
       ),
     );
   }
 
-  Widget _buildQuickStats() {
+  Widget _buildMonthlyStatsCard() {
+    final totalMurid = _students.length;
     return Card(
-      elevation: 4,
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+      elevation: 3,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
       child: Padding(
         padding: const EdgeInsets.all(16.0),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Text(
-              'Rekap ${DateFormat('MMMM yyyy', 'id_ID').format(DateTime.now())}',
-              style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
+              'Rekap ${DateFormat('MMMM yyyy', 'id_ID').format(WibTimeUtils.nowWib())}',
+              style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
             ),
-            const SizedBox(height: 16),
+            const SizedBox(height: 12),
             Row(
               mainAxisAlignment: MainAxisAlignment.spaceAround,
               children: [
-                _buildStatItem('Total', _monthlyStats['total_murid']?.toString() ?? '0', Colors.blue, Icons.people),
-                _buildStatItem('Hadir', _monthlyStats['hadir']?.toString() ?? '0', Colors.green, Icons.check_circle),
-                _buildStatItem('Izin', _monthlyStats['izin']?.toString() ?? '0', Colors.orange, Icons.event_note),
-                _buildStatItem('Sakit', _monthlyStats['sakit']?.toString() ?? '0', Colors.purple, Icons.healing),
-                _buildStatItem('Alpha', _monthlyStats['alpha']?.toString() ?? '0', Colors.red, Icons.cancel),
-                _buildStatItem('Terlambat', _monthlyStats['terlambat']?.toString() ?? '0', Colors.amber, Icons.access_time),
+                _statItem('Murid', '$totalMurid', Colors.blue),
+                _statItem(
+                  'Hadir',
+                  '${_monthlyStats['hadir'] ?? 0}',
+                  AttendanceUiUtils.statusColor('hadir'),
+                ),
+                _statItem(
+                  'Telat',
+                  '${_monthlyStats['terlambat'] ?? 0}',
+                  AttendanceUiUtils.statusColor('terlambat'),
+                ),
+                _statItem(
+                  'Izin',
+                  '${_monthlyStats['izin'] ?? 0}',
+                  AttendanceUiUtils.statusColor('izin'),
+                ),
+                _statItem(
+                  'Sakit',
+                  '${_monthlyStats['sakit'] ?? 0}',
+                  AttendanceUiUtils.statusColor('sakit'),
+                ),
+                _statItem(
+                  'Alpha',
+                  '${_monthlyStats['alpha'] ?? 0}',
+                  AttendanceUiUtils.statusColor('alpha'),
+                ),
               ],
             ),
           ],
@@ -789,222 +495,71 @@ class _DashboardWalikelasPageState extends State<DashboardWalikelasPage> {
     );
   }
 
-  Widget _buildStatItem(String label, String count, Color color, IconData icon) {
+  Widget _statItem(String label, String value, Color color) {
     return Column(
       children: [
-        CircleAvatar(
-          radius: 20,
-          backgroundColor: color.withOpacity(0.2),
-          child: Icon(icon, color: color, size: 20),
-        ),
-        const SizedBox(height: 8),
         Text(
-          count,
-          style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: color),
+          value,
+          style: TextStyle(
+            fontSize: 18,
+            fontWeight: FontWeight.bold,
+            color: color,
+          ),
         ),
-        const SizedBox(height: 4),
-        Text(
-          label,
-          style: const TextStyle(fontSize: 12),
-        ),
+        const SizedBox(height: 2),
+        Text(label, style: const TextStyle(fontSize: 11, color: Colors.black54)),
       ],
     );
   }
 
-  Widget _buildScanQRButton() {
-    return Card(
-      elevation: 4,
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-      child: InkWell(
-        onTap: () {
-          Navigator.push(
-            context,
-            MaterialPageRoute(builder: (context) => const ScanQRPage()),
-          );
-        },
-        borderRadius: BorderRadius.circular(10),
-        child: Padding(
-          padding: const EdgeInsets.all(16.0),
-          child: Row(
-            children: [
-              Container(
-                padding: const EdgeInsets.all(8),
-                decoration: BoxDecoration(
-                  color: const Color(0xFF508eeb).withOpacity(0.1),
-                  borderRadius: BorderRadius.circular(8),
-                ),
-                child: const Icon(
-                  Icons.qr_code_scanner,
-                  color: Color(0xFF508eeb),
-                  size: 24,
-                ),
-              ),
-              const SizedBox(width: 16),
-              const Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      'Scan QR Absensi',
-                      style: TextStyle(
-                        fontSize: 16,
-                        fontWeight: FontWeight.bold,
-                      ),
-                    ),
-                    SizedBox(height: 4),
-                    Text(
-                      'Pindai QR code untuk absensi cepat',
-                      style: TextStyle(
-                        color: Colors.grey,
-                        fontSize: 12,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              const Icon(Icons.arrow_forward_ios, size: 16),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
+  Widget _buildStudentCard(Map student, {required bool canEdit}) {
+    final rawStatus = student['status']?.toString();
+    final statusLabel = AttendanceUiUtils.normalizeLabel(rawStatus);
+    final statusColor = AttendanceUiUtils.statusColor(rawStatus);
+    final statusIcon = AttendanceUiUtils.statusIcon(rawStatus);
+    final waktu = WibTimeUtils.formatJam(student['waktu_absen']);
+    final fotoBukti = student['foto_bukti']?.toString();
+    final keterangan = student['keterangan']?.toString() ?? '';
 
-  Widget _buildRecentActivity() {
-    return Card(
-      elevation: 4,
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-      child: Padding(
-        padding: const EdgeInsets.all(16.0),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            const Text(
-              'Aktivitas Terbaru',
-              style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
-            ),
-            const SizedBox(height: 16),
-            _documentsLoading
-                ? const Center(child: CircularProgressIndicator())
-                : _documents.isEmpty
-                    ? const Center(
-                        child: Text('Belum ada aktivitas terbaru'),
-                      )
-                    : Column(
-                        children: _documents.take(3).map((doc) => ListTile(
-                              leading: CircleAvatar(
-                                backgroundColor: doc['status'] == 'izin' ? Colors.orange : Colors.purple,
-                                child: Icon(
-                                  doc['status'] == 'izin' ? Icons.event_note : Icons.healing,
-                                  color: Colors.white,
-                                ),
-                              ),
-                              title: Text(doc['murid_nama'] ?? ''),
-                              subtitle: Text('${doc['status']} - ${_formatTimeToWIB(doc['waktu_upload_readable'])}'),
-                              trailing: const Icon(Icons.arrow_forward_ios, size: 16),
-                            )).toList(),
-                      ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  Widget _buildStudentAttendanceCard(Map<String, dynamic> student) {
-    Color statusColor;
-    IconData statusIcon;
-    String statusText = student['status'] ?? 'belum_absen';
-    String displayText;
-
-    switch (statusText.toLowerCase()) {
-      case 'hadir':
-        statusColor = Colors.green;
-        statusIcon = Icons.check_circle;
-        displayText = 'HADIR';
-        break;
-      case 'izin':
-        statusColor = Colors.blue;
-        statusIcon = Icons.event_note;
-        displayText = 'IZIN';
-        break;
-      case 'sakit':
-        statusColor = Colors.purple;
-        statusIcon = Icons.healing;
-        displayText = 'SAKIT';
-        break;
-      case 'alpha':
-        statusColor = Colors.red;
-        statusIcon = Icons.cancel;
-        displayText = 'ALPHA';
-        break;
-      case 'terlambat':
-        statusColor = Colors.amber;
-        statusIcon = Icons.access_time;
-        displayText = 'TERLAMBAT';
-        break;
-      case 'belum_absen':
-      default:
-        statusColor = Colors.red;
-        statusIcon = Icons.cancel;
-        displayText = 'ALPHA';
-    }
-
-    Map<String, dynamic>? relatedDocument;
-    if ((statusText.toLowerCase() == 'izin' || statusText.toLowerCase() == 'sakit') && student['foto_bukti'] != null) {
-      for (var doc in _documents) {
-        if (doc['murid_nis'] == student['nis'] && doc['foto_bukti'] == student['foto_bukti']) {
-          relatedDocument = doc;
+    Map? docMatch;
+    if (fotoBukti != null && fotoBukti.isNotEmpty) {
+      for (final d in _documents) {
+        if (d is Map && d['murid_nis'] == student['nis']) {
+          docMatch = d;
           break;
         }
       }
     }
 
     return Card(
-      margin: const EdgeInsets.only(bottom: 8.0),
+      margin: const EdgeInsets.only(bottom: 8),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           ListTile(
             leading: CircleAvatar(
-              backgroundColor: statusColor.withOpacity(0.2),
+              backgroundColor: statusColor.withValues(alpha: 0.15),
               child: Icon(statusIcon, color: statusColor),
             ),
             title: Text(
-              student['nama'] ?? '',
+              student['nama']?.toString() ?? '-',
               style: const TextStyle(fontWeight: FontWeight.bold),
             ),
-            subtitle: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text('NIS: ${student['nis'] ?? ''}'),
-                if (student['waktu_absen'] != null)
-                  Row(
-                    children: [
-                      const Icon(Icons.access_time, size: 12, color: Colors.grey),
-                      const SizedBox(width: 4),
-                      Text(
-                        _formatTimeToWIB(student['waktu_absen']),
-                        style: const TextStyle(
-                          color: Colors.grey,
-                          fontSize: 12,
-                          fontWeight: FontWeight.w500,
-                        ),
-                      ),
-                    ],
-                  ),
-              ],
+            subtitle: Text(
+              'NIS: ${student['nis'] ?? '-'}${waktu == '-' ? '' : ' • $waktu WIB'}',
             ),
-            trailing: Column(
-              mainAxisAlignment: MainAxisAlignment.center,
+            trailing: Row(
+              mainAxisSize: MainAxisSize.min,
               children: [
                 Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
                   decoration: BoxDecoration(
                     color: statusColor,
                     borderRadius: BorderRadius.circular(12),
                   ),
                   child: Text(
-                    displayText,
+                    statusLabel.toUpperCase(),
                     style: const TextStyle(
                       color: Colors.white,
                       fontSize: 10,
@@ -1012,77 +567,68 @@ class _DashboardWalikelasPageState extends State<DashboardWalikelasPage> {
                     ),
                   ),
                 ),
-                if (student['foto_bukti'] != null)
-                  const Icon(Icons.attachment, size: 16, color: Colors.blue),
+                if (canEdit)
+                  IconButton(
+                    icon: const Icon(Icons.edit_outlined, size: 20),
+                    tooltip: 'Ubah Status',
+                    onPressed: () => _showUpdateStatusDialog(student),
+                  ),
               ],
             ),
-            onTap: student['foto_bukti'] != null
-                ? () => _showPhotoDialog(student['foto_bukti'], student['nama'])
+            onTap: fotoBukti != null && fotoBukti.isNotEmpty
+                ? () => _showPhotoDialog(fotoBukti, student['nama']?.toString())
                 : null,
           ),
-          if ((statusText.toLowerCase() == 'izin' || statusText.toLowerCase() == 'sakit') &&
-              (student['keterangan'] != null || student['foto_bukti'] != null))
+          if (keterangan.isNotEmpty || (fotoBukti != null && fotoBukti.isNotEmpty))
             Padding(
-              padding: const EdgeInsets.only(left: 16.0, right: 16.0, bottom: 12.0),
+              padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
               child: Container(
                 width: double.infinity,
-                padding: const EdgeInsets.all(8.0),
+                padding: const EdgeInsets.all(10),
                 decoration: BoxDecoration(
                   color: Colors.grey[50],
                   borderRadius: BorderRadius.circular(8),
-                  border: Border.all(color: Colors.grey[200]!),
+                  border: Border.all(color: Colors.grey.shade200),
                 ),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    if (student['keterangan'] != null) ...[
-                      Row(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Icon(Icons.description, size: 14, color: Colors.grey[600]),
-                          const SizedBox(width: 4),
-                          Expanded(
-                            child: Text(
-                              'Keterangan: ${student['keterangan']}',
-                              style: TextStyle(fontSize: 12, color: Colors.grey[800]),
-                            ),
-                          ),
-                        ],
+                    if (keterangan.isNotEmpty)
+                      Text(
+                        'Keterangan: $keterangan',
+                        style: const TextStyle(fontSize: 12),
                       ),
-                      const SizedBox(height: 4),
-                    ],
-                    if (relatedDocument != null && relatedDocument['waktu_upload_readable'] != null) ...[
-                      Row(
-                        children: [
-                          Icon(Icons.access_time, size: 14, color: Colors.grey[600]),
-                          const SizedBox(width: 4),
-                          Text(
-                            'Upload: ${_formatTimeToWIB(relatedDocument['waktu_upload_readable'])}',
-                            style: TextStyle(fontSize: 12, color: Colors.grey[800]),
-                          ),
-                        ],
+                    if (docMatch != null &&
+                        docMatch['waktu_upload_readable'] != null)
+                      Text(
+                        'Upload: ${WibTimeUtils.formatJam(docMatch['waktu_upload_readable'])} WIB',
+                        style: const TextStyle(fontSize: 12, color: Colors.grey),
                       ),
-                    ],
-                    if (student['foto_bukti'] != null) ...[
-                      const SizedBox(height: 6),
+                    if (fotoBukti != null && fotoBukti.isNotEmpty)
                       InkWell(
-                        onTap: () => _showPhotoDialog(student['foto_bukti'], student['nama']),
-                        child: Row(
-                          children: [
-                            Icon(Icons.image, size: 14, color: Colors.blue[600]),
-                            const SizedBox(width: 4),
-                            Text(
-                              'Lihat Bukti',
-                              style: TextStyle(
-                                fontSize: 12,
-                                color: Colors.blue[600],
-                                fontWeight: FontWeight.w500,
+                        onTap: () => _showPhotoDialog(
+                          fotoBukti,
+                          student['nama']?.toString(),
+                        ),
+                        child: Padding(
+                          padding: const EdgeInsets.only(top: 6),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Icon(Icons.image, size: 15, color: Colors.blue[700]),
+                              const SizedBox(width: 4),
+                              Text(
+                                'Lihat Bukti Foto',
+                                style: TextStyle(
+                                  fontSize: 12,
+                                  color: Colors.blue[700],
+                                  fontWeight: FontWeight.w600,
+                                ),
                               ),
-                            ),
-                          ],
+                            ],
+                          ),
                         ),
                       ),
-                    ],
                   ],
                 ),
               ),
@@ -1092,294 +638,78 @@ class _DashboardWalikelasPageState extends State<DashboardWalikelasPage> {
     );
   }
 
-  void _showPhotoDialog(String? photoUrl, String? studentName) {
-    if (photoUrl == null || photoUrl.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Foto bukti tidak tersedia'),
-          backgroundColor: Colors.orange,
-        ),
-      );
-      return;
-    }
-
-    setState(() {
-      _imageErrorMessage = null;
-    });
-
-    final fullUrl = ApiConfig.getImageUrl(photoUrl);
-
-    _displayPhotoDialog(fullUrl, studentName);
-  }
-
-  void _displayPhotoDialog(String photoUrl, String? studentName) {
-    Map<String, dynamic>? documentDetails;
-    for (var doc in _documents) {
-      if (ApiConfig.getImageUrl(doc['foto_bukti']) == photoUrl && doc['murid_nama'] == studentName) {
-        documentDetails = doc;
-        break;
-      }
-    }
-
-    if (documentDetails == null) {
-      for (var student in _dailyAttendance) {
-        if (ApiConfig.getImageUrl(student['foto_bukti']) == photoUrl && student['nama'] == studentName) {
-          documentDetails = student;
-          break;
-        }
-      }
-    }
-
-    showDialog(
-      context: context,
-      barrierDismissible: true,
-      builder: (BuildContext context) {
-        return Dialog(
-          backgroundColor: Colors.transparent,
-          child: TweenAnimationBuilder<double>(
-            tween: Tween(begin: 0.0, end: 1.0),
-            duration: const Duration(milliseconds: 300),
-            curve: Curves.easeOut,
-            builder: (context, value, child) {
-              return Transform.scale(
-                scale: 0.8 + (value * 0.2),
-                child: Opacity(
-                  opacity: value.clamp(0.0, 1.0),
-                  child: child,
-                ),
+  Widget _buildProfilPage() {
+    return SingleChildScrollView(
+      padding: const EdgeInsets.all(20),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          const Center(
+            child: CircleAvatar(
+              radius: 48,
+              backgroundColor: Color(0xFF508eeb),
+              child: Icon(Icons.supervisor_account, size: 50, color: Colors.white),
+            ),
+          ),
+          const SizedBox(height: 16),
+          Center(
+            child: Text(
+              _userName,
+              style: const TextStyle(fontSize: 22, fontWeight: FontWeight.bold),
+            ),
+          ),
+          const SizedBox(height: 6),
+          Center(
+            child: Text(
+              'Wali Kelas $_kelasName • NIP: $_userNip',
+              style: const TextStyle(color: Colors.black54),
+            ),
+          ),
+          const SizedBox(height: 24),
+          ListTile(
+            leading: const Icon(Icons.lock_reset, color: Color(0xFF508eeb)),
+            title: const Text('Ubah Password'),
+            trailing: const Icon(Icons.arrow_forward_ios, size: 16),
+            onTap: () => showChangePasswordDialog(context),
+          ),
+          ListTile(
+            leading: const Icon(Icons.settings, color: Color(0xFF508eeb)),
+            title: const Text('Pengaturan Server'),
+            trailing: const Icon(Icons.arrow_forward_ios, size: 16),
+            onTap: () {
+              Navigator.push(
+                context,
+                MaterialPageRoute(builder: (_) => const SettingsPage()),
               );
             },
-            child: Container(
-              constraints: const BoxConstraints(
-                maxWidth: 350,
-                maxHeight: 600,
-              ),
-              decoration: BoxDecoration(
-                color: Colors.white,
-                borderRadius: BorderRadius.circular(16),
-                boxShadow: [
-                  BoxShadow(
-                    color: Colors.black.withOpacity(0.2),
-                    blurRadius: 15,
-                    offset: const Offset(0, 8),
-                  ),
-                ],
-              ),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Container(
-                    width: double.infinity,
-                    padding: const EdgeInsets.all(16),
-                    decoration: const BoxDecoration(
-                      color: Color(0xFF508eeb),
-                      borderRadius: BorderRadius.only(
-                        topLeft: Radius.circular(16),
-                        topRight: Radius.circular(16),
-                      ),
-                    ),
-                    child: Row(
-                      children: [
-                        const Icon(
-                          Icons.photo_library,
-                          color: Colors.white,
-                          size: 24,
-                        ),
-                        const SizedBox(width: 12),
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              const Text(
-                                'Bukti Izin/Sakit',
-                                style: TextStyle(
-                                  color: Colors.white,
-                                  fontSize: 16,
-                                  fontWeight: FontWeight.bold,
-                                ),
-                              ),
-                              if (studentName != null)
-                                Text(
-                                  studentName,
-                                  style: const TextStyle(
-                                    color: Colors.white70,
-                                    fontSize: 14,
-                                  ),
-                                ),
-                            ],
-                          ),
-                        ),
-                        IconButton(
-                          onPressed: () => Navigator.pop(context),
-                          icon: const Icon(
-                            Icons.close,
-                            color: Colors.white,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                  Flexible(
-                    child: SingleChildScrollView(
-                      child: Column(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Container(
-                            width: double.infinity,
-                            padding: const EdgeInsets.all(16),
-                            child: ClipRRect(
-                              borderRadius: BorderRadius.circular(12),
-                              child: Image.network(
-                                photoUrl,
-                                headers: const {
-                                  'ngrok-skip-browser-warning': 'true',
-                                },
-                                fit: BoxFit.contain,
-                                loadingBuilder: (context, child, loadingProgress) {
-                                  if (loadingProgress == null) return child;
-                                  return Container(
-                                    height: 300,
-                                    decoration: BoxDecoration(
-                                      color: Colors.grey[200],
-                                      borderRadius: BorderRadius.circular(12),
-                                    ),
-                                    child: const Center(
-                                      child: CircularProgressIndicator(
-                                        valueColor: AlwaysStoppedAnimation<Color>(Color(0xFF508eeb)),
-                                      ),
-                                    ),
-                                  );
-                                },
-                                errorBuilder: (context, error, stackTrace) {
-                                  return Container(
-                                    height: 200,
-                                    decoration: BoxDecoration(
-                                      color: Colors.grey[100],
-                                      borderRadius: BorderRadius.circular(12),
-                                      border: Border.all(color: Colors.grey[300]!),
-                                    ),
-                                    child: const Center(
-                                      child: Column(
-                                          mainAxisAlignment: MainAxisAlignment.center,
-                                          children: [
-                                              Icon(Icons.broken_image, size: 64, color: Colors.grey),
-                                              SizedBox(height: 8),
-                                              Text('Gagal memuat gambar'),
-                                          ],
-                                      ),
-                                    )
-                                  );
-                                },
-                              ),
-                            ),
-                          ),
-                          if (documentDetails != null) ...[
-                            Container(
-                              width: double.infinity,
-                              margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-                              padding: const EdgeInsets.all(12),
-                              decoration: BoxDecoration(
-                                color: Colors.grey[50],
-                                borderRadius: BorderRadius.circular(8),
-                                border: Border.all(color: Colors.grey[200]!),
-                              ),
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  _buildIconInfoRow(
-                                    Icons.calendar_today,
-                                    'Tanggal',
-                                    documentDetails['tanggal'] ?? 'N/A'
-                                  ),
-                                  const SizedBox(height: 8),
-                                  if (documentDetails['keterangan'] != null &&
-                                      documentDetails['keterangan'].toString().isNotEmpty) ...[
-                                    _buildIconInfoRow(
-                                      Icons.description,
-                                      'Keterangan',
-                                      documentDetails['keterangan']
-                                    ),
-                                    const SizedBox(height: 8),
-                                  ],
-                                  _buildIconInfoRow(
-                                    Icons.access_time,
-                                    'Upload',
-                                    _formatTimeToWIB(documentDetails['waktu_upload_readable'] ?? documentDetails['waktu_upload'] ?? 'N/A')
-                                  ),
-                                  const SizedBox(height: 8),
-                                  _buildIconInfoRow(
-                                    documentDetails['status']?.toLowerCase() == 'izin'
-                                      ? Icons.event_note
-                                      : Icons.healing,
-                                    'Status',
-                                    documentDetails['status']?.toString().toUpperCase() ?? 'N/A'
-                                  ),
-                                ],
-                              ),
-                            ),
-                          ],
-                        ],
-                      ),
-                    ),
-                  ),
-                ],
-              ),
+          ),
+          const SizedBox(height: 16),
+          ElevatedButton.icon(
+            onPressed: _logout,
+            icon: const Icon(Icons.logout),
+            label: const Text('Logout'),
+            style: ElevatedButton.styleFrom(
+              backgroundColor: Colors.red,
+              foregroundColor: Colors.white,
+              padding: const EdgeInsets.symmetric(vertical: 14),
             ),
           ),
-        );
-      },
+        ],
+      ),
     );
   }
 
-  Widget _buildIconInfoRow(IconData icon, String label, String value) {
-    return Row(
-      children: [
-        Icon(icon, size: 16, color: Colors.grey[600]),
-        const SizedBox(width: 8),
-        Text(
-          '$label: ',
-          style: TextStyle(
-            fontWeight: FontWeight.w500,
-            color: Colors.grey[700],
-            fontSize: 14,
-          ),
-        ),
-        Expanded(
-          child: Text(
-            value,
-            style: const TextStyle(
-              fontSize: 14,
-              color: Colors.black87,
-            ),
-          ),
-        ),
-      ],
-    );
-  }
-
-  Widget _buildErrorCard(BuildContext context) {
+  Widget _buildErrorCard() {
     return Card(
-      elevation: 4,
+      margin: const EdgeInsets.only(bottom: 14),
       color: Colors.red.shade50,
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
       child: Padding(
-        padding: const EdgeInsets.all(16.0),
+        padding: const EdgeInsets.all(14),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Row(
-              children: [
-                Icon(Icons.error_outline, color: Colors.red.shade700),
-                const SizedBox(width: 8),
-                const Text(
-                  'Error',
-                  style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: Colors.red),
-                ),
-              ],
-            ),
-            const SizedBox(height: 8),
             Text(
-              _errorMessage ?? 'Terjadi kesalahan saat memuat data',
+              _errorMessage ?? 'Terjadi kesalahan',
               style: TextStyle(color: Colors.red.shade700),
             ),
             const SizedBox(height: 8),
@@ -1387,8 +717,9 @@ class _DashboardWalikelasPageState extends State<DashboardWalikelasPage> {
               onPressed: _fetchInitialData,
               style: ElevatedButton.styleFrom(
                 backgroundColor: Colors.red.shade700,
+                foregroundColor: Colors.white,
               ),
-              child: const Text('Coba Lagi', style: TextStyle(color: Colors.white)),
+              child: const Text('Coba Lagi'),
             ),
           ],
         ),
@@ -1396,55 +727,41 @@ class _DashboardWalikelasPageState extends State<DashboardWalikelasPage> {
     );
   }
 
-  void _handleTokenExpired() {
-    if(!mounted) return;
-    ApiService().clearToken();
-    Navigator.pushAndRemoveUntil(
-      context,
-      MaterialPageRoute(builder: (_) => const LoginWalikelasPage()),
-      (route) => false,
-    );
-  }
-
   @override
   Widget build(BuildContext context) {
-    final List<Widget> _pages = [
-      _buildBerandaPage(),
-      _buildProfilPage(),
-    ];
-
+    final pages = [_buildBerandaPage(), _buildProfilPage()];
     return Scaffold(
       appBar: AppBar(
         title: Text(_selectedIndex == 0 ? 'Dashboard Wali Kelas' : 'Profil'),
         backgroundColor: const Color(0xFF508eeb),
+        automaticallyImplyLeading: false,
       ),
-      floatingActionButton: _selectedIndex == 0 ? FloatingActionButton(
-        onPressed: () {
-          Navigator.push(
-            context,
-            MaterialPageRoute(builder: (context) => const ScanQRPage()),
-          );
-        },
-        backgroundColor: const Color(0xFF508eeb),
-        child: const Icon(Icons.qr_code_scanner),
-        tooltip: 'Scan QR Code',
-      ) : null,
+      floatingActionButton: _selectedIndex == 0
+          ? FloatingActionButton(
+              onPressed: () async {
+                await Navigator.push(
+                  context,
+                  MaterialPageRoute(builder: (_) => const ScanQRPage()),
+                );
+                if (mounted) {
+                  await Future.wait([
+                    _fetchDailyAttendance(),
+                    _fetchMonthlyStats(),
+                  ]);
+                }
+              },
+              backgroundColor: const Color(0xFF508eeb),
+              tooltip: 'Scan QR Code',
+              child: const Icon(Icons.qr_code_scanner, color: Colors.white),
+            )
+          : null,
       body: _isLoading && _students.isEmpty
           ? const Center(child: CircularProgressIndicator())
-          : IndexedStack(
-              index: _selectedIndex,
-              children: _pages,
-            ),
+          : IndexedStack(index: _selectedIndex, children: pages),
       bottomNavigationBar: NavigationBar(
         selectedIndex: _selectedIndex,
-        onDestinationSelected: (index) {
-          setState(() {
-            _selectedIndex = index;
-          });
-        },
-        indicatorColor: const Color(0xFF508eeb).withOpacity(0.2),
-        backgroundColor: Colors.white,
-        elevation: 10,
+        onDestinationSelected: (i) => setState(() => _selectedIndex = i),
+        indicatorColor: const Color(0xFF508eeb).withValues(alpha: 0.2),
         destinations: const [
           NavigationDestination(
             icon: Icon(Icons.home_outlined),

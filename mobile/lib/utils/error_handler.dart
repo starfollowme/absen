@@ -1,70 +1,53 @@
+import 'dart:async';
+import 'dart:io';
+
 import 'package:flutter/material.dart';
 
+/// User-friendly error translation and safe dialog/snackbar helpers.
 class ErrorHandler {
-  /// Handle API errors and return user-friendly messages
-  static String handleApiError(dynamic error) {
-    if (error is String) {
-      return error;
+  static String getErrorMessage(dynamic error) {
+    if (error == null) return 'Terjadi kesalahan yang tidak diketahui.';
+
+    if (error is SocketException) {
+      return 'Tidak ada koneksi internet. Pastikan Wi-Fi atau data seluler aktif.';
+    }
+    if (error is TimeoutException) {
+      return 'Waktu koneksi habis. Pastikan server berjalan atau URL server benar.';
     }
 
-    if (error.toString().contains('Connection refused')) {
-      return 'Tidak dapat terhubung ke server. Pastikan Laravel backend berjalan.';
+    final msg = error.toString();
+    final lower = msg.toLowerCase();
+
+    if (lower.contains('socketexception') || lower.contains('failed host lookup')) {
+      return 'Tidak dapat menjangkau server. Periksa internet atau pengaturan URL server.';
+    }
+    if (lower.contains('timeoutexception') || lower.contains('timed out')) {
+      return 'Koneksi ke server melebihi batas waktu. Coba lagi sebentar lagi.';
+    }
+    if (lower.contains('handshakeexception') || lower.contains('certificate')) {
+      return 'Gagal koneksi aman (SSL). Periksa tanggal perangkat atau URL server.';
+    }
+    if (lower.contains('401') || lower.contains('unauthenticated')) {
+      return 'Sesi berakhir. Silakan login kembali.';
+    }
+    if (lower.contains('403')) {
+      return 'Akses ditolak untuk akun ini.';
+    }
+    if (lower.contains('404')) {
+      return 'Data tidak ditemukan di server.';
+    }
+    if (lower.contains('422')) {
+      return 'Data yang dikirim tidak valid. Periksa kembali isian Anda.';
+    }
+    if (lower.contains('500')) {
+      return 'Terjadi kesalahan internal pada server.';
     }
 
-    if (error.toString().contains('timeout')) {
-      return 'Koneksi timeout. Cek koneksi internet Anda.';
-    }
-
-    if (error.toString().contains('TypeError')) {
-      return 'Format data tidak valid. Coba refresh aplikasi.';
-    }
-
-    if (error.toString().contains('Unauthorized')) {
-      return 'Sesi login telah berakhir. Silakan login ulang.';
-    }
-
-    return 'Terjadi kesalahan: ${error.toString()}';
+    return msg.replaceFirst('Exception: ', '');
   }
 
-  /// Show info snackbar
-  static void showInfoSnackBar(BuildContext context, String message) {
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(message),
-        backgroundColor: Colors.blue,
-      ),
-    );
-  }
-
-  // Enhanced snackbar and dialog functions are implemented below
-
-  /// Show error dialog
-  static void showErrorDialog(BuildContext context, String message) {
-    showDialog(
-      context: context,
-      builder: (BuildContext context) {
-        return AlertDialog(
-          title: const Row(
-            children: [
-              Icon(Icons.error_outline, color: Colors.red),
-              SizedBox(width: 8),
-              Text('Error'),
-            ],
-          ),
-          content: Text(message),
-          actions: [
-            TextButton(
-              child: const Text('OK'),
-              onPressed: () => Navigator.of(context).pop(),
-            ),
-          ],
-        );
-      },
-    );
-  }
-
-  /// Show error snackbar
   static void showErrorSnackBar(BuildContext context, String message) {
+    if (!context.mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
         content: Row(
@@ -74,67 +57,55 @@ class ErrorHandler {
             Expanded(child: Text(message)),
           ],
         ),
-        backgroundColor: Colors.red,
+        backgroundColor: Colors.red.shade600,
+        behavior: SnackBarBehavior.floating,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
         duration: const Duration(seconds: 4),
-        action: SnackBarAction(
-          label: 'Tutup',
-          textColor: Colors.white,
-          onPressed: () {
-            ScaffoldMessenger.of(context).hideCurrentSnackBar();
-          },
-        ),
       ),
     );
   }
 
-  /// Show success snackbar
   static void showSuccessSnackBar(BuildContext context, String message) {
+    if (!context.mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
         content: Row(
           children: [
-            const Icon(Icons.check_circle, color: Colors.white),
+            const Icon(Icons.check_circle_outline, color: Colors.white),
             const SizedBox(width: 8),
             Expanded(child: Text(message)),
           ],
         ),
-        backgroundColor: Colors.green,
+        backgroundColor: Colors.green.shade600,
+        behavior: SnackBarBehavior.floating,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
         duration: const Duration(seconds: 3),
       ),
     );
   }
 
-  /// Show loading dialog
   static void showLoadingDialog(BuildContext context, String message) {
+    if (!context.mounted) return;
     showDialog(
       context: context,
       barrierDismissible: false,
-      builder: (BuildContext context) {
-        return AlertDialog(
-          content: Row(
-            children: [
-              const CircularProgressIndicator(),
-              const SizedBox(width: 16),
-              Expanded(child: Text(message)),
-            ],
-          ),
-        );
-      },
+      builder: (_) => AlertDialog(
+        content: Row(
+          children: [
+            const CircularProgressIndicator(),
+            const SizedBox(width: 16),
+            Expanded(child: Text(message)),
+          ],
+        ),
+      ),
     );
   }
 
-  /// Hide loading dialog
   static void hideLoadingDialog(BuildContext context) {
-    Navigator.of(context).pop();
-  }
-
-  /// Validate required fields
-  static String? validateRequired(String? value, String fieldName) {
-    if (value == null || value.trim().isEmpty) {
-      return '$fieldName tidak boleh kosong';
+    if (!context.mounted) return;
+    final navigator = Navigator.of(context, rootNavigator: true);
+    if (navigator.canPop()) {
+      navigator.pop();
     }
-    return null;
   }
 }
-
-// ValidationUtils moved to separate file: validation_utils.dart

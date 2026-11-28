@@ -1,152 +1,182 @@
+import 'package:flutter/foundation.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+/// Normalized API and asset origin pair derived from user server configuration.
+class ServerUrlPair {
+  final String baseUrl;
+  final String imageBaseUrl;
+
+  const ServerUrlPair({
+    required this.baseUrl,
+    required this.imageBaseUrl,
+  });
+}
+
+/// Centralized, persistent server URL configuration for API and media assets.
 class ApiConfig {
-  // API URL Configuration
+  static const String serverBaseUrlPrefKey = 'server_base_url';
+  static const String legacyNgrokPrefKey = 'ngrok_url';
+
   static const String emulatorUrl = 'http://10.0.2.2:8000/api';
+  static const String emulatorImageUrl = 'http://10.0.2.2:8000';
   static const String localhostUrl = 'http://localhost:8000/api';
+  static const String localhostImageUrl = 'http://localhost:8000';
 
-  // Default values for URLs
-  static const String _defaultDeviceUrl = 'https://raguel-unwitched-linearly.ngrok-free.dev/api';
-  static const String _defaultDeviceImageUrl = 'https://raguel-unwitched-linearly.ngrok-free.dev';
-  // Dynamic URLs that can be updated at runtime
-  static String _deviceUrl = _defaultDeviceUrl;
-  static String _deviceImageUrl = _defaultDeviceImageUrl;
+  static const String defaultBaseUrl = emulatorUrl;
+  static const String defaultImageBaseUrl = emulatorImageUrl;
 
-  // Getter for deviceUrl
-  static String get deviceUrl => _deviceUrl;
+  static String _baseUrl = defaultBaseUrl;
+  static String _imageBaseUrl = defaultImageBaseUrl;
 
-  // Getter for deviceImageUrl
-  static String get deviceImageUrl => _deviceImageUrl;
+  static const Duration timeout = Duration(seconds: 30);
+  static const bool enableDebugLogs = kDebugMode;
 
-  // Method to update ngrok URLs
+  static const Map<String, String> imageHeaders = {
+    'ngrok-skip-browser-warning': 'true',
+    'User-Agent': 'eAbsen-Mobile/1.0',
+  };
+
+  static String get baseUrl => _baseUrl;
+  static String get imageBaseUrl => _imageBaseUrl;
+
+  static final RegExp _ipv4HostPattern =
+      RegExp(r'^\d{1,3}(\.\d{1,3}){3}(:\d+)?$');
+  static final RegExp _localHostPattern =
+      RegExp(r'^(localhost|127\.0\.0\.1|10\.0\.2\.2)(:\d+)?$');
+
+  /// Normalizes a domain, LAN IP:port, or full URL into `{baseUrl, imageBaseUrl}`.
+  static ServerUrlPair normalizeBaseUrls(String rawInput) {
+    final trimmed = rawInput.trim();
+    if (trimmed.isEmpty) {
+      throw ArgumentError('Server URL cannot be empty');
+    }
+
+    var candidate = trimmed;
+    if (!candidate.startsWith('http://') && !candidate.startsWith('https://')) {
+      final hostSegment = candidate.split('/').first.toLowerCase();
+      final isLocal = _localHostPattern.hasMatch(hostSegment) ||
+          _ipv4HostPattern.hasMatch(hostSegment);
+      candidate = '${isLocal ? 'http' : 'https'}://$candidate';
+    }
+
+    final uri = Uri.tryParse(candidate);
+    if (uri == null || uri.host.isEmpty) {
+      throw ArgumentError('Invalid server URL: $rawInput');
+    }
+
+    var path = uri.path.replaceAll(RegExp(r'/+$'), '');
+    if (path == '/api') {
+      path = '';
+    } else if (path.endsWith('/api')) {
+      path = path.substring(0, path.length - 4);
+    }
+
+    final portPart = uri.hasPort ? ':${uri.port}' : '';
+    final normalizedImageBase = '${uri.scheme}://${uri.host}$portPart$path';
+    return ServerUrlPair(
+      baseUrl: '$normalizedImageBase/api',
+      imageBaseUrl: normalizedImageBase,
+    );
+  }
+
+  /// Updates the active API & asset URLs in memory from any domain or URL.
   static void updateNgrokUrl(String newUrl) {
-    if (newUrl.isEmpty) return;
-
-    // Format URL properly
-    if (newUrl.endsWith('/'))
-      newUrl = newUrl.substring(0, newUrl.length - 1);
-
-    if (!newUrl.startsWith('http://') && !newUrl.startsWith('https://'))
-      newUrl = 'https://$newUrl';
-
-    _deviceUrl = '$newUrl/api';
-    _deviceImageUrl = newUrl;
-
+    final pair = normalizeBaseUrls(newUrl);
+    _baseUrl = pair.baseUrl;
+    _imageBaseUrl = pair.imageBaseUrl;
     if (enableDebugLogs) {
-      print('🔗 Updated ngrok URLs:');
-      print('🔗 API URL: $_deviceUrl');
-      print('🔗 Image URL: $_deviceImageUrl');
+      debugPrint('Updated server URLs -> API: $_baseUrl, Media: $_imageBaseUrl');
     }
   }
 
-  // Gunakan deviceUrl untuk mobile dengan ngrok
-  static String get baseUrl => _deviceUrl;
+  /// Semantic alias for [updateNgrokUrl].
+  static void updateServerUrl(String newUrl) => updateNgrokUrl(newUrl);
 
-  // Image base URLs (without /api path for direct file access)
-  static const String emulatorImageUrl = 'http://10.0.2.2:8000';
-  static const String localhostImageUrl = 'http://localhost:8000';
+  /// Loads any persisted server URL from [SharedPreferences] (migrating legacy key).
+  static Future<void> loadSavedBaseUrl([SharedPreferences? prefs]) async {
+    final store = prefs ?? await SharedPreferences.getInstance();
+    final savedPrimary = store.getString(serverBaseUrlPrefKey)?.trim();
+    final savedLegacy = store.getString(legacyNgrokPrefKey)?.trim();
+    final candidate =
+        (savedPrimary != null && savedPrimary.isNotEmpty) ? savedPrimary : savedLegacy;
 
-  // Use consistent image URL with current API config
-  static String get imageBaseUrl => _deviceImageUrl;
-
-  // Timeout configuration
-  static const int timeoutDuration = 30;
-
-  // Debug configuration
-  static const bool enableDebugLogs = true;
-
-  // Retry configuration
-  static const int maxRetries = 3;
-  static const int retryDelay = 2000; // 2 seconds
-
-  // Connection test endpoints
-  static const String testEndpoint = '/ping';
-  static const String userEndpoint = '/user';
-
-  // Absensi endpoints
-  static const String absensiEndpoint = '/absensi';
-  static const String scanEndpoint = '/scan';
-
-  /// Constructs a proper image URL for uploaded files
-  /// Handles both relative and absolute URLs
-  static String getImageUrl(String? imagePath) {
-    if (imagePath == null || imagePath.isEmpty) {
-      return '';
+    if (candidate == null || candidate.isEmpty) {
+      return;
     }
 
-    // Debug logging
-    if (enableDebugLogs) {
-      print('🖼️ Original image path: $imagePath');
+    try {
+      final pair = normalizeBaseUrls(candidate);
+      _baseUrl = pair.baseUrl;
+      _imageBaseUrl = pair.imageBaseUrl;
+      if (savedPrimary == null || savedPrimary.isEmpty) {
+        await store.setString(serverBaseUrlPrefKey, pair.imageBaseUrl);
+      }
+    } catch (_) {
+      // Ignore malformed stored URL so app falls back safely to defaults.
     }
+  }
 
-    // If already a complete URL, check if it's using an outdated ngrok domain
-    if (imagePath.startsWith('http://') || imagePath.startsWith('https://')) {
-      try {
-        final imageUri = Uri.parse(imagePath);
-        final currentUri = Uri.parse(_deviceImageUrl);
+  /// Validates, activates, and persists the configured server URL.
+  static Future<void> saveServerUrl(
+    String rawUrl, [
+    SharedPreferences? prefs,
+  ]) async {
+    final pair = normalizeBaseUrls(rawUrl);
+    _baseUrl = pair.baseUrl;
+    _imageBaseUrl = pair.imageBaseUrl;
 
-        // If this is an ngrok URL but using a different domain than our current config
-        if (imageUri.host.contains('ngrok-free.app') &&
-            imageUri.host != currentUri.host) {
+    final store = prefs ?? await SharedPreferences.getInstance();
+    await store.setString(serverBaseUrlPrefKey, pair.imageBaseUrl);
+    await store.setString(legacyNgrokPrefKey, pair.imageBaseUrl);
+  }
 
-          // Extract the path part and reconstruct with current ngrok domain
-          final path = imageUri.path;
-          final newUrl = '$_deviceImageUrl$path';
+  /// Resets active configuration back to default base URLs.
+  static Future<void> resetToDefault({
+    bool clearStorage = false,
+    SharedPreferences? prefs,
+  }) async {
+    _baseUrl = defaultBaseUrl;
+    _imageBaseUrl = defaultImageBaseUrl;
+    if (clearStorage) {
+      final store = prefs ?? await SharedPreferences.getInstance();
+      await store.remove(serverBaseUrlPrefKey);
+      await store.remove(legacyNgrokPrefKey);
+    }
+  }
 
-          if (enableDebugLogs) {
-            print('🖼️ Updating ngrok domain in URL:');
-            print('🖼️ Old: $imagePath');
-            print('🖼️ New: $newUrl');
-          }
+  /// Rewrites relative, localhost, emulator, and stale tunnel URLs to current host.
+  static String getImageUrl(String? rawPath) {
+    if (rawPath == null) return '';
+    final path = rawPath.trim();
+    if (path.isEmpty || path.toLowerCase() == 'null') return '';
+    if (path.startsWith('assets/')) return path;
 
-          return newUrl;
-        }
-      } catch (e) {
-        // If parsing fails, continue with normal processing
-        if (enableDebugLogs) {
-          print('🖼️ Error parsing URL: $e');
-        }
+    if (path.startsWith('http://') || path.startsWith('https://')) {
+      final uri = Uri.tryParse(path);
+      if (uri == null) return path;
+
+      final host = uri.host.toLowerCase();
+      final isVolatileHost = host == 'localhost' ||
+          host == '127.0.0.1' ||
+          host == '10.0.2.2' ||
+          host.contains('ngrok');
+
+      if (!isVolatileHost) {
+        return path;
       }
 
-      if (enableDebugLogs) {
-        print('🖼️ Already complete URL (unchanged): $imagePath');
-      }
-      return imagePath;
+      final current = Uri.parse(_imageBaseUrl);
+      final rebuilt = Uri(
+        scheme: current.scheme,
+        host: current.host,
+        port: current.hasPort ? current.port : null,
+        path: uri.path,
+        query: uri.hasQuery ? uri.query : null,
+      );
+      return rebuilt.toString();
     }
 
-    // Try to extract the filename and path after /upload/bukti/
-    String normalizedPath;
-    if (imagePath.contains('upload/bukti/')) {
-      // Extract just the filename portion for consistency
-      final regex = RegExp(r'upload/bukti/([^/\\]+)');
-      final match = regex.firstMatch(imagePath);
-      if (match != null && match.group(1) != null) {
-        normalizedPath = 'upload/bukti/${match.group(1)}';
-      } else {
-        normalizedPath = imagePath.startsWith('/') ? imagePath.substring(1) : imagePath;
-      }
-    } else {
-      // Remove leading slash if present
-      normalizedPath = imagePath.startsWith('/') ? imagePath.substring(1) : imagePath;
-    }
-
-    // Ensure the base URL doesn't end with a slash and normalized path doesn't start with one
-    // to avoid double slashes in the final URL
-    String baseUrl = imageBaseUrl;
-    if (baseUrl.endsWith('/')) {
-      baseUrl = baseUrl.substring(0, baseUrl.length - 1);
-    }
-    if (normalizedPath.startsWith('/')) {
-      normalizedPath = normalizedPath.substring(1);
-    }
-
-    // Construct full URL using image base URL
-    final fullUrl = '$baseUrl/$normalizedPath';
-
-    if (enableDebugLogs) {
-      print('🖼️ Normalized path: $normalizedPath');
-      print('🖼️ Constructed URL: $fullUrl');
-      print('🖼️ Using base URL: $baseUrl');
-    }
-
-    return fullUrl;
+    final cleanRelative = path.replaceFirst(RegExp(r'^/+'), '');
+    return '$_imageBaseUrl/$cleanRelative';
   }
 }

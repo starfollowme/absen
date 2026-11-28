@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import '../utils/attendance_ui_utils.dart';
+
 class AbsenDetail {
   final String nis;
   final String nama;
@@ -9,35 +11,26 @@ class AbsenDetail {
   final String status;
 
   AbsenDetail({
-    required this.nis, required this.nama, required this.kelas,
-    required this.waktu, required this.tanggal, required this.status,
+    required this.nis,
+    required this.nama,
+    required this.kelas,
+    required this.waktu,
+    required this.tanggal,
+    required this.status,
   });
 }
 
 class FormDetailPage extends StatelessWidget {
   final AbsenDetail detail;
 
-  const FormDetailPage({Key? key, required this.detail}) : super(key: key);
-
-  Color _getStatusColor(String status) {
-    const statusMap = {
-      'hadir': Colors.green, 'sakit': Colors.orange, 'izin': Colors.blue,
-      'alpha': Colors.red, 'terlambat': Colors.purple
-    };
-    return statusMap[status.toLowerCase()] ?? Colors.grey;
-  }
-
-  IconData _getStatusIcon(String status) {
-    const iconMap = {
-      'hadir': Icons.check_circle_outline, 'sakit': Icons.local_hospital_outlined,
-      'izin': Icons.info_outline, 'alpha': Icons.cancel_outlined,
-      'terlambat': Icons.hourglass_bottom_outlined
-    };
-    return iconMap[status.toLowerCase()] ?? Icons.help_outline;
-  }
+  const FormDetailPage({super.key, required this.detail});
 
   @override
   Widget build(BuildContext context) {
+    final statusColor = AttendanceUiUtils.statusColor(detail.status);
+    final statusIcon = AttendanceUiUtils.statusIcon(detail.status);
+    final statusLabel = AttendanceUiUtils.normalizeLabel(detail.status);
+
     return Scaffold(
       appBar: AppBar(
         title: const Text('Detail Absen'),
@@ -48,17 +41,13 @@ class FormDetailPage extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.center,
           children: [
-            Icon(
-              _getStatusIcon(detail.status),
-              color: _getStatusColor(detail.status),
-              size: 100,
-            ),
+            Icon(statusIcon, color: statusColor, size: 100),
             const SizedBox(height: 16),
             Text(
-              detail.status,
+              statusLabel,
               style: TextStyle(
                 fontSize: 24,
-                color: _getStatusColor(detail.status),
+                color: statusColor,
                 fontWeight: FontWeight.bold,
               ),
             ),

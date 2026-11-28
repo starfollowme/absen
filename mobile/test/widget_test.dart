@@ -1,30 +1,36 @@
-// This is a basic Flutter widget test.
-//
-// To perform an interaction with a widget in your test, use the WidgetTester
-// utility in the flutter_test package. For example, you can send tap and scroll
-// gestures. You can also use WidgetTester to find child widgets in the widget
-// tree, read text, and verify that the values of widget properties are correct.
-
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-
-import 'package:flutter_absensi/main.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:flutter_absensi/pages/login_page.dart';
+import 'package:flutter_absensi/pages/role_select_page.dart';
 
 void main() {
-  testWidgets('Counter increments smoke test', (WidgetTester tester) async {
-    // Build our app and trigger a frame.
-    await tester.pumpWidget(const MyApp());
+  setUp(() {
+    SharedPreferences.setMockInitialValues({});
+  });
 
-    // Verify that our counter starts at 0.
-    expect(find.text('0'), findsOneWidget);
-    expect(find.text('1'), findsNothing);
+  testWidgets('RoleSelectPage displays role cards and server settings action', (WidgetTester tester) async {
+    await tester.pumpWidget(
+      const MaterialApp(home: RoleSelectPage()),
+    );
+    await tester.pumpAndSettle();
 
-    // Tap the '+' icon and trigger a frame.
-    await tester.tap(find.byIcon(Icons.add));
-    await tester.pump();
+    expect(find.text('e-Absen Sebelas'), findsOneWidget);
+    expect(find.text('Murid'), findsOneWidget);
+    expect(find.text('Guru'), findsOneWidget);
+    expect(find.text('Wali Kelas'), findsOneWidget);
+    expect(find.byIcon(Icons.settings), findsOneWidget);
+  });
 
-    // Verify that our counter has incremented.
-    expect(find.text('0'), findsNothing);
-    expect(find.text('1'), findsOneWidget);
+  testWidgets('LoginPage starts with empty credentials (no hardcoded passwords)', (WidgetTester tester) async {
+    await tester.pumpWidget(
+      const MaterialApp(home: LoginPage(initialIsMurid: false)),
+    );
+    await tester.pumpAndSettle();
+
+    final fields = tester.widgetList<TextFormField>(find.byType(TextFormField)).toList();
+    expect(fields.length, 2);
+    expect(fields[0].controller?.text, isEmpty);
+    expect(fields[1].controller?.text, isEmpty);
   });
 }

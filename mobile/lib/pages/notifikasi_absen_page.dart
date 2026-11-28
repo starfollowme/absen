@@ -1,17 +1,31 @@
 import 'package:flutter/material.dart';
-import 'package:flutter_absensi/pages/home_page.dart';
-import 'package:flutter_absensi/pages/dashboard_murid_page.dart';
-import 'package:flutter_absensi/services/api_service.dart';
 import 'package:intl/intl.dart';
 
+import '../services/api_service.dart';
+import '../utils/wib_time_utils.dart';
+import 'dashboard_guru_page.dart';
+import 'dashboard_murid_page.dart';
+import 'dashboard_walikelas_page.dart';
+
 class NotifikasiAbsenPage extends StatelessWidget {
-  const NotifikasiAbsenPage({Key? key}) : super(key: key);
+  final String? studentName;
+  final String? status;
+  final String? waktu;
+
+  const NotifikasiAbsenPage({
+    super.key,
+    this.studentName,
+    this.status,
+    this.waktu,
+  });
 
   @override
   Widget build(BuildContext context) {
-    final now = DateTime.now();
-    final timeFormatter = DateFormat('HH:mm:ss');
-    final dateFormatter = DateFormat('EEEE, d MMMM yyyy', 'id_ID');
+    final wibNow = WibTimeUtils.nowWib();
+    final timeFormatted = waktu?.isNotEmpty == true
+        ? WibTimeUtils.formatJamDetik(waktu)
+        : DateFormat('HH:mm:ss').format(wibNow);
+    final dateFormatted = DateFormat('EEEE, d MMMM yyyy', 'id_ID').format(wibNow);
 
     return Scaffold(
       appBar: AppBar(
@@ -25,10 +39,9 @@ class NotifikasiAbsenPage extends StatelessWidget {
           child: Column(
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
-              // Success Icon
               Container(
-                width: 120,
-                height: 120,
+                width: 112,
+                height: 112,
                 decoration: BoxDecoration(
                   color: Colors.green[50],
                   shape: BoxShape.circle,
@@ -37,12 +50,10 @@ class NotifikasiAbsenPage extends StatelessWidget {
                 child: const Icon(
                   Icons.check_circle,
                   color: Colors.green,
-                  size: 80,
+                  size: 72,
                 ),
               ),
-              const SizedBox(height: 32),
-              
-              // Success Title
+              const SizedBox(height: 24),
               const Text(
                 'Absen Sukses!',
                 style: TextStyle(
@@ -51,109 +62,97 @@ class NotifikasiAbsenPage extends StatelessWidget {
                   color: Colors.green,
                 ),
               ),
-              const SizedBox(height: 16),
-              
-              // Success Message
-              const Text(
-                'Data absensi telah berhasil dicatat',
-                style: TextStyle(
-                  fontSize: 16,
-                  color: Colors.grey,
-                ),
+              const SizedBox(height: 10),
+              Text(
+                studentName != null && studentName!.isNotEmpty
+                    ? '$studentName (${status ?? 'Hadir'})'
+                    : 'Data absensi telah berhasil dicatat',
+                style: const TextStyle(fontSize: 16, color: Colors.black54),
                 textAlign: TextAlign.center,
               ),
-              const SizedBox(height: 40),
-              
-              // Time and Date Card
+              const SizedBox(height: 32),
               Card(
-                elevation: 4,
-                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+                elevation: 3,
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(16),
+                ),
                 child: Padding(
-                  padding: const EdgeInsets.all(24.0),
+                  padding: const EdgeInsets.all(20.0),
                   child: Column(
                     children: [
-                      // Time
                       Row(
                         mainAxisAlignment: MainAxisAlignment.center,
                         children: [
-                          const Icon(Icons.access_time, color: Color(0xFF508eeb)),
+                          const Icon(
+                            Icons.access_time,
+                            color: Color(0xFF508eeb),
+                          ),
                           const SizedBox(width: 8),
                           Text(
-                            timeFormatter.format(now),
+                            '$timeFormatted WIB',
                             style: const TextStyle(
-                              fontSize: 24,
+                              fontSize: 22,
                               fontWeight: FontWeight.bold,
                               color: Color(0xFF508eeb),
                             ),
                           ),
                         ],
                       ),
-                      const SizedBox(height: 16),
-                      
-                      // Date
+                      const SizedBox(height: 12),
                       Text(
-                        dateFormatter.format(now),
-                        style: const TextStyle(
-                          fontSize: 16,
-                          color: Colors.grey,
-                        ),
+                        dateFormatted,
+                        style: const TextStyle(fontSize: 15, color: Colors.grey),
                         textAlign: TextAlign.center,
                       ),
                     ],
                   ),
                 ),
               ),
-              const SizedBox(height: 40),
-              
-              // Action Buttons
+              const SizedBox(height: 32),
               Row(
                 children: [
                   Expanded(
                     child: ElevatedButton.icon(
                       onPressed: () async {
-                        // Arahkan sesuai tipe user yang tersimpan
-                        final userType = await ApiService().getUserType();
-                        if (userType == 'murid') {
-                          if (context.mounted) {
-                            Navigator.pushAndRemoveUntil(
-                              context,
-                              MaterialPageRoute(builder: (_) => const DashboardMuridPage()),
-                              (route) => false,
-                            );
-                          }
-                        } else {
-                          if (context.mounted) {
-                            Navigator.pushAndRemoveUntil(
-                              context,
-                              MaterialPageRoute(builder: (_) => const HomePage()),
-                              (route) => false,
-                            );
-                          }
-                        }
+                        final userType =
+                            (await ApiService().getUserType())?.toLowerCase();
+                        if (!context.mounted) return;
+                        final Widget dest = switch (userType) {
+                          'murid' || 'siswa' => const DashboardMuridPage(),
+                          'walikelas' => const DashboardWalikelasPage(),
+                          _ => const DashboardGuruPage(),
+                        };
+                        Navigator.pushAndRemoveUntil(
+                          context,
+                          MaterialPageRoute(builder: (_) => dest),
+                          (route) => false,
+                        );
                       },
                       icon: const Icon(Icons.home),
                       label: const Text('Dashboard'),
                       style: ElevatedButton.styleFrom(
                         backgroundColor: const Color(0xFF508eeb),
                         foregroundColor: Colors.white,
-                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-                        padding: const EdgeInsets.symmetric(vertical: 16),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                        padding: const EdgeInsets.symmetric(vertical: 14),
                       ),
                     ),
                   ),
-                  const SizedBox(width: 16),
+                  const SizedBox(width: 14),
                   Expanded(
                     child: OutlinedButton.icon(
-                      onPressed: () {
-                        Navigator.pop(context); // Kembali ke halaman scan
-                      },
+                      onPressed: () => Navigator.pop(context),
                       icon: const Icon(Icons.qr_code_scanner),
                       label: const Text('Scan Lagi'),
                       style: OutlinedButton.styleFrom(
                         foregroundColor: const Color(0xFF508eeb),
                         side: const BorderSide(color: Color(0xFF508eeb)),
-                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-                        padding: const EdgeInsets.symmetric(vertical: 16),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                        padding: const EdgeInsets.symmetric(vertical: 14),
                       ),
                     ),
                   ),

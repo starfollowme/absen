@@ -1,91 +1,56 @@
 import 'package:flutter/material.dart';
-import 'package:flutter_absensi/services/api_service.dart';
-import 'package:flutter_absensi/utils/error_handler.dart';
-import 'login_page.dart';
+
+import '../services/api_service.dart';
+import '../utils/error_handler.dart';
+import '../widgets/change_password_dialog.dart';
+import 'role_select_page.dart';
+import 'settings_page.dart';
 
 class ProfilePage extends StatefulWidget {
-  const ProfilePage({Key? key}) : super(key: key);
+  const ProfilePage({super.key});
 
   @override
   State<ProfilePage> createState() => _ProfilePageState();
 }
 
 class _ProfilePageState extends State<ProfilePage> {
-  String _userName = 'Memuat...';
-  String _userNis = 'Memuat...';
-  String _kelasName = 'Memuat...';
-  String _programKeahlian = 'Memuat...';
-  String _tahunMasuk = 'Memuat...';
-  String _alamat = 'Memuat...';
-  String _tempatTanggalLahir = 'Memuat...';
+  Map<String, dynamic>? _muridData;
   bool _isLoading = true;
   String? _errorMessage;
 
   @override
   void initState() {
     super.initState();
-    _fetchUserData();
+    _fetchMuridProfile();
   }
 
-  Future<void> _fetchUserData() async {
+  Future<void> _fetchMuridProfile() async {
+    if (!mounted) return;
     setState(() {
       _isLoading = true;
       _errorMessage = null;
     });
 
     try {
-      final response = await ApiService().getMuridAuthenticatedUser();
+      final res = await ApiService().getMuridProfile();
+      if (!mounted) return;
 
-      if (mounted) {
-        if (response['success'] == true) {
-          // Handle both direct data and nested data structures
-          final muridData = response['murid'] ?? response['data'];
-          final userData = response['user'] ?? {};
-          
-          setState(() {
-            // Fetch real data from the response
-            _userName = muridData['nama'] ?? userData['name'] ?? 'Tidak ada data';
-            _userNis = muridData['nis'] ?? userData['nip'] ?? 'Tidak ada data';
-            
-            // Handle kelas data structure
-            final kelasData = muridData['kelas'];
-            if (kelasData is Map) {
-              _kelasName = kelasData['nama_kelas'] ?? kelasData['nama'] ?? 'Tidak ada data';
-            } else if (kelasData is String) {
-              _kelasName = kelasData;
-            } else {
-              _kelasName = 'Tidak ada data';
-            }
-            
-            // Fetch real program keahlian from response
-            _programKeahlian = muridData['program_keahlian'] ?? 
-                              (kelasData is Map ? kelasData['program_keahlian'] : null) ?? 
-                              'Tidak ada data';
-            
-            // Fetch real tahun masuk from response
-            _tahunMasuk = muridData['tahun_masuk']?.toString() ?? 'Tidak ada data';
-            
-            // Fetch real alamat from response
-            _alamat = muridData['alamat'] ?? 'Tidak ada data';
-            
-            // Fetch real tempat tanggal lahir from response
-            _tempatTanggalLahir = muridData['tempat_tanggal_lahir'] ?? 
-                                 muridData['tanggal_lahir'] ?? 
-                                 'Tidak ada data';
-            
-            _isLoading = false;
-          });
-        } else {
-          setState(() {
-            _errorMessage = response['message'] ?? 'Gagal memuat data profil';
-            _isLoading = false;
-          });
-        }
+      if (res['success'] == true && res['murid'] is Map) {
+        setState(() {
+          _muridData = Map<String, dynamic>.from(res['murid'] as Map);
+          _isLoading = false;
+        });
+      } else {
+        setState(() {
+          _errorMessage =
+              res['message']?.toString() ?? 'Gagal memuat profil murid';
+          _isLoading = false;
+        });
       }
     } catch (e) {
       if (mounted) {
         setState(() {
-          _errorMessage = ErrorHandler.handleApiError(e);
+          _errorMessage = ErrorHandler.getErrorMessage(e);
           _isLoading = false;
         });
       }
@@ -96,119 +61,151 @@ class _ProfilePageState extends State<ProfilePage> {
     try {
       await ApiService().logout();
       if (!mounted) return;
-      Navigator.of(context).pushAndRemoveUntil(
-        MaterialPageRoute(builder: (context) => const LoginPage()),
+      Navigator.pushAndRemoveUntil(
+        context,
+        MaterialPageRoute(builder: (_) => const RoleSelectPage()),
         (route) => false,
       );
     } catch (e) {
-      if (!mounted) return;
-      ErrorHandler.showErrorSnackBar(context, 'Gagal logout: ${e.toString()}');
+      if (mounted) {
+        ErrorHandler.showErrorSnackBar(
+          context,
+          'Gagal logout: ${ErrorHandler.getErrorMessage(e)}',
+        );
+      }
     }
   }
 
   @override
   Widget build(BuildContext context) {
-    return RefreshIndicator(
-      onRefresh: _fetchUserData,
-      child: SingleChildScrollView(
-        physics: const AlwaysScrollableScrollPhysics(),
-        padding: const EdgeInsets.all(16.0),
-        child: _isLoading
-            ? const Center(child: CircularProgressIndicator())
-            : _errorMessage != null
-                ? _buildErrorWidget()
-                : _buildProfileContent(),
-      ),
-    );
-  }
-
-  Widget _buildErrorWidget() {
-    return Center(
-      child: Column(
-        mainAxisAlignment: MainAxisAlignment.center,
-        children: [
-          const Icon(Icons.error_outline, size: 48, color: Colors.red),
-          const SizedBox(height: 16),
-          Text(
-            'Terjadi kesalahan: $_errorMessage',
-            textAlign: TextAlign.center,
-            style: const TextStyle(color: Colors.red),
-          ),
-          const SizedBox(height: 16),
-          ElevatedButton(
-            onPressed: _fetchUserData,
-            child: const Text('Coba Lagi'),
+    return Scaffold(
+      appBar: AppBar(
+        title: const Text('Profil Murid'),
+        backgroundColor: const Color(0xFF508eeb),
+        actions: [
+          IconButton(
+            icon: const Icon(Icons.settings),
+            tooltip: 'Pengaturan Server',
+            onPressed: () {
+              Navigator.push(
+                context,
+                MaterialPageRoute(builder: (_) => const SettingsPage()),
+              );
+            },
           ),
         ],
       ),
-    );
-  }
-
-  Widget _buildProfileContent() {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        _buildProfileHeader(),
-        const SizedBox(height: 24),
-        _buildProfileDetails(),
-        const SizedBox(height: 24),
-        _buildLogoutButton(),
-      ],
-    );
-  }
-
-  Widget _buildProfileHeader() {
-    return Center(
-      child: Column(
-        children: [
-          CircleAvatar(
-            radius: 50,
-            backgroundColor: Colors.blue.shade100,
-            child: Icon(
-              Icons.person,
-              size: 60,
-              color: Colors.blue.shade700,
-            ),
-          ),
-          const SizedBox(height: 16),
-          Text(
-            _userName,
-            style: const TextStyle(fontSize: 24, fontWeight: FontWeight.bold),
-          ),
-          Text(
-            'NIS: $_userNis',
-            style: const TextStyle(fontSize: 16, color: Colors.grey),
-          ),
-          Text(
-            'Kelas: $_kelasName',
-            style: const TextStyle(fontSize: 16, color: Colors.grey),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildProfileDetails() {
-    return Card(
-      elevation: 4,
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-      child: Padding(
-        padding: const EdgeInsets.all(16.0),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            const Text(
-              'Informasi Pribadi',
-              style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
-            ),
-            const SizedBox(height: 16),
-            _buildInfoRow('Program Keahlian', _programKeahlian),
-            _buildInfoRow('Tahun Masuk', _tahunMasuk),
-            _buildInfoRow('Tempat, Tanggal Lahir', _tempatTanggalLahir),
-            _buildInfoRow('Alamat', _alamat),
-          ],
-        ),
-      ),
+      body: _isLoading
+          ? const Center(child: CircularProgressIndicator())
+          : _errorMessage != null
+              ? Center(
+                  child: Padding(
+                    padding: const EdgeInsets.all(24.0),
+                    child: Column(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        Text(_errorMessage!, textAlign: TextAlign.center),
+                        const SizedBox(height: 12),
+                        ElevatedButton.icon(
+                          onPressed: _fetchMuridProfile,
+                          icon: const Icon(Icons.refresh),
+                          label: const Text('Coba Lagi'),
+                        ),
+                      ],
+                    ),
+                  ),
+                )
+              : SingleChildScrollView(
+                  padding: const EdgeInsets.all(20.0),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      const Center(
+                        child: CircleAvatar(
+                          radius: 48,
+                          backgroundColor: Color(0xFF508eeb),
+                          child: Icon(
+                            Icons.person,
+                            size: 56,
+                            color: Colors.white,
+                          ),
+                        ),
+                      ),
+                      const SizedBox(height: 20),
+                      Center(
+                        child: Text(
+                          _muridData?['nama']?.toString() ?? '-',
+                          style: const TextStyle(
+                            fontSize: 22,
+                            fontWeight: FontWeight.bold,
+                          ),
+                          textAlign: TextAlign.center,
+                        ),
+                      ),
+                      const SizedBox(height: 24),
+                      _buildInfoRow(
+                        'NIS',
+                        _muridData?['nis']?.toString() ?? '-',
+                      ),
+                      _buildInfoRow(
+                        'Kelas',
+                        (_muridData?['kelas'] is Map
+                                ? _muridData!['kelas']['nama_kelas']
+                                : null)
+                            ?.toString() ??
+                            '-',
+                      ),
+                      _buildInfoRow(
+                        'Program Keahlian',
+                        (_muridData?['program_keahlian'] ??
+                                    (_muridData?['kelas'] is Map
+                                        ? _muridData!['kelas']['jurusan']
+                                        : null))
+                                ?.toString() ??
+                            '-',
+                      ),
+                      _buildInfoRow(
+                        'Tahun Ajaran',
+                        _muridData?['tahun_masuk']?.toString() ?? '-',
+                      ),
+                      _buildInfoRow(
+                        'Jenis Kelamin',
+                        _muridData?['jenis_kelamin']?.toString() ?? '-',
+                      ),
+                      _buildInfoRow(
+                        'No. Telepon',
+                        _muridData?['no_telp']?.toString() ?? '-',
+                      ),
+                      _buildInfoRow(
+                        'Alamat',
+                        _muridData?['alamat']?.toString() ?? '-',
+                      ),
+                      const SizedBox(height: 24),
+                      SizedBox(
+                        width: double.infinity,
+                        child: OutlinedButton.icon(
+                          onPressed: () => showChangePasswordDialog(context),
+                          icon: const Icon(Icons.lock_reset),
+                          label: const Text('Ubah Password'),
+                        ),
+                      ),
+                      const SizedBox(height: 12),
+                      SizedBox(
+                        width: double.infinity,
+                        child: ElevatedButton.icon(
+                          onPressed: _logout,
+                          icon: const Icon(Icons.logout),
+                          label: const Text('Logout'),
+                          style: ElevatedButton.styleFrom(
+                            backgroundColor: Colors.red,
+                            foregroundColor: Colors.white,
+                            padding: const EdgeInsets.symmetric(vertical: 14),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
     );
   }
 
@@ -218,33 +215,11 @@ class _ProfilePageState extends State<ProfilePage> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(
-            label,
-            style: const TextStyle(fontSize: 14, color: Colors.grey),
-          ),
+          Text(label, style: const TextStyle(fontSize: 13, color: Colors.grey)),
           const SizedBox(height: 4),
-          Text(
-            value,
-            style: const TextStyle(fontSize: 16),
-          ),
+          Text(value, style: const TextStyle(fontSize: 16)),
           const Divider(),
         ],
-      ),
-    );
-  }
-
-  Widget _buildLogoutButton() {
-    return SizedBox(
-      width: double.infinity,
-      child: ElevatedButton.icon(
-        onPressed: _logout,
-        icon: const Icon(Icons.logout),
-        label: const Text('Logout'),
-        style: ElevatedButton.styleFrom(
-          backgroundColor: Colors.red,
-          foregroundColor: Colors.white,
-          padding: const EdgeInsets.symmetric(vertical: 12),
-        ),
       ),
     );
   }
