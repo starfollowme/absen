@@ -1,21 +1,23 @@
 import 'package:flutter/material.dart';
 
-import '../services/api_service.dart';
-import '../utils/error_handler.dart';
-import '../utils/validation_utils.dart';
-import 'dashboard_guru_page.dart';
-import 'dashboard_walikelas_page.dart';
-import 'role_select_page.dart';
-import 'settings_page.dart';
+import '../../services/api_service.dart';
+import '../../theme/app_theme.dart';
+import '../../utils/error_handler.dart';
+import '../../utils/validation_utils.dart';
+import '../../widgets/app_logo_badge.dart';
+import '../guru/dashboard_guru_screen.dart';
+import '../walikelas/dashboard_walikelas_screen.dart';
+import 'role_select_screen.dart';
+import 'settings_screen.dart';
 
-class LoginWalikelasPage extends StatefulWidget {
-  const LoginWalikelasPage({super.key});
+class LoginWalikelasScreen extends StatefulWidget {
+  const LoginWalikelasScreen({super.key});
 
   @override
-  State<LoginWalikelasPage> createState() => _LoginWalikelasPageState();
+  State<LoginWalikelasScreen> createState() => _LoginWalikelasScreenState();
 }
 
-class _LoginWalikelasPageState extends State<LoginWalikelasPage> {
+class _LoginWalikelasScreenState extends State<LoginWalikelasScreen> {
   final _formKey = GlobalKey<FormState>();
   final _nipController = TextEditingController();
   final _passwordController = TextEditingController();
@@ -51,8 +53,8 @@ class _LoginWalikelasPageState extends State<LoginWalikelasPage> {
             .toLowerCase();
 
         final Widget destination = rawRole == 'guru'
-            ? const DashboardGuruPage()
-            : const DashboardWalikelasPage();
+            ? const DashboardGuruScreen()
+            : const DashboardWalikelasScreen();
 
         Navigator.of(context).pushAndRemoveUntil(
           MaterialPageRoute(builder: (_) => destination),
@@ -74,19 +76,17 @@ class _LoginWalikelasPageState extends State<LoginWalikelasPage> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: Colors.grey[50],
       appBar: AppBar(
         backgroundColor: Colors.transparent,
-        elevation: 0,
-        iconTheme: const IconThemeData(color: Color(0xFF508eeb)),
+        foregroundColor: Theme.of(context).colorScheme.primary,
         actions: [
           IconButton(
-            icon: const Icon(Icons.settings, color: Color(0xFF508eeb)),
+            icon: const Icon(Icons.settings),
             tooltip: 'Pengaturan Server',
             onPressed: () {
               Navigator.push(
                 context,
-                MaterialPageRoute(builder: (_) => const SettingsPage()),
+                MaterialPageRoute(builder: (_) => const SettingsScreen()),
               );
             },
           ),
@@ -95,56 +95,43 @@ class _LoginWalikelasPageState extends State<LoginWalikelasPage> {
       body: SafeArea(
         child: Center(
           child: SingleChildScrollView(
-            padding: const EdgeInsets.all(24.0),
+            padding: const EdgeInsets.fromLTRB(24, 8, 24, 24),
             child: Column(
               mainAxisAlignment: MainAxisAlignment.center,
               children: [
-                Container(
-                  padding: const EdgeInsets.all(16),
-                  decoration: BoxDecoration(
-                    color: const Color(0xFF508eeb).withValues(alpha: 0.1),
-                    shape: BoxShape.circle,
-                  ),
-                  child: const Icon(
-                    Icons.supervisor_account,
-                    size: 64,
-                    color: Color(0xFF508eeb),
-                  ),
-                ),
+                const AppLogoBadge(size: 76, padding: 10, borderRadius: 20),
                 const SizedBox(height: 16),
-                const Text(
+                Text(
                   'e-Absen Sebelas',
-                  style: TextStyle(
-                    fontSize: 28,
-                    fontWeight: FontWeight.bold,
-                    color: Color(0xFF508eeb),
-                  ),
+                  style: Theme.of(context).textTheme.headlineSmall?.copyWith(
+                        fontWeight: FontWeight.w800,
+                        color: Theme.of(context).colorScheme.primary,
+                      ),
                 ),
                 const SizedBox(height: 8),
                 Container(
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 14,
+                    vertical: 5,
+                  ),
                   decoration: BoxDecoration(
-                    color: const Color(0xFF508eeb).withValues(alpha: 0.1),
-                    borderRadius: BorderRadius.circular(16),
+                    color: AppTheme.walikelasRoleColor.withValues(alpha: 0.14),
+                    borderRadius: BorderRadius.circular(999),
                   ),
                   child: const Text(
-                    'WALI KELAS',
+                    'MASUK SEBAGAI WALI KELAS',
                     style: TextStyle(
-                      fontSize: 14,
-                      fontWeight: FontWeight.bold,
-                      color: Color(0xFF508eeb),
+                      fontSize: 12,
+                      fontWeight: FontWeight.w700,
+                      color: AppTheme.walikelasRoleColor,
+                      letterSpacing: 0.5,
                     ),
                   ),
                 ),
-                const SizedBox(height: 28),
+                const SizedBox(height: 24),
                 Card(
-                  elevation: 4,
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(16),
-                  ),
                   child: Padding(
-                    padding: const EdgeInsets.all(24.0),
+                    padding: const EdgeInsets.all(22.0),
                     child: Form(
                       key: _formKey,
                       child: Column(
@@ -153,15 +140,11 @@ class _LoginWalikelasPageState extends State<LoginWalikelasPage> {
                           TextFormField(
                             controller: _nipController,
                             keyboardType: TextInputType.number,
-                            decoration: InputDecoration(
+                            textInputAction: TextInputAction.next,
+                            decoration: const InputDecoration(
                               labelText: 'NIP',
                               hintText: 'Masukkan NIP Anda',
-                              prefixIcon: const Icon(Icons.badge_outlined),
-                              border: OutlineInputBorder(
-                                borderRadius: BorderRadius.circular(12),
-                              ),
-                              filled: true,
-                              fillColor: Colors.grey[50],
+                              prefixIcon: Icon(Icons.badge_outlined),
                             ),
                             validator: ValidationUtils.validateNip,
                           ),
@@ -169,6 +152,8 @@ class _LoginWalikelasPageState extends State<LoginWalikelasPage> {
                           TextFormField(
                             controller: _passwordController,
                             obscureText: _obscurePassword,
+                            textInputAction: TextInputAction.done,
+                            onFieldSubmitted: (_) => _isLoading ? null : _login(),
                             decoration: InputDecoration(
                               labelText: 'Password',
                               hintText: 'Masukkan Password Anda',
@@ -183,65 +168,45 @@ class _LoginWalikelasPageState extends State<LoginWalikelasPage> {
                                   () => _obscurePassword = !_obscurePassword,
                                 ),
                               ),
-                              border: OutlineInputBorder(
-                                borderRadius: BorderRadius.circular(12),
-                              ),
-                              filled: true,
-                              fillColor: Colors.grey[50],
                             ),
                             validator: ValidationUtils.validatePassword,
                           ),
                           const SizedBox(height: 24),
-                          SizedBox(
-                            height: 50,
-                            child: ElevatedButton(
-                              onPressed: _isLoading ? null : _login,
-                              style: ElevatedButton.styleFrom(
-                                backgroundColor: const Color(0xFF508eeb),
-                                foregroundColor: Colors.white,
-                                shape: RoundedRectangleBorder(
-                                  borderRadius: BorderRadius.circular(12),
-                                ),
-                              ),
-                              child: _isLoading
-                                  ? const SizedBox(
-                                      height: 20,
-                                      width: 20,
-                                      child: CircularProgressIndicator(
-                                        strokeWidth: 2,
-                                        valueColor:
-                                            AlwaysStoppedAnimation<Color>(
-                                          Colors.white,
-                                        ),
-                                      ),
-                                    )
-                                  : const Text(
-                                      'Login',
-                                      style: TextStyle(
-                                        fontSize: 16,
-                                        fontWeight: FontWeight.bold,
+                          ElevatedButton(
+                            onPressed: _isLoading ? null : _login,
+                            style: ElevatedButton.styleFrom(
+                              backgroundColor: AppTheme.walikelasRoleColor,
+                            ),
+                            child: _isLoading
+                                ? const SizedBox(
+                                    height: 20,
+                                    width: 20,
+                                    child: CircularProgressIndicator(
+                                      strokeWidth: 2,
+                                      valueColor: AlwaysStoppedAnimation<Color>(
+                                        Colors.white,
                                       ),
                                     ),
-                            ),
+                                  )
+                                : const Text('Login Wali Kelas'),
                           ),
                         ],
                       ),
                     ),
                   ),
                 ),
-                const SizedBox(height: 20),
+                const SizedBox(height: 16),
                 TextButton(
                   onPressed: () {
                     Navigator.pushAndRemoveUntil(
                       context,
-                      MaterialPageRoute(builder: (_) => const RoleSelectPage()),
+                      MaterialPageRoute(
+                        builder: (_) => const RoleSelectScreen(),
+                      ),
                       (route) => false,
                     );
                   },
-                  child: const Text(
-                    'Kembali ke pilihan peran',
-                    style: TextStyle(color: Color(0xFF508eeb), fontSize: 14),
-                  ),
+                  child: const Text('Kembali ke pilihan peran'),
                 ),
               ],
             ),

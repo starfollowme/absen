@@ -3,18 +3,19 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
 
-import '../services/api_service.dart';
-import '../utils/error_handler.dart';
+import '../../services/api_service.dart';
+import '../../theme/app_theme.dart';
+import '../../utils/error_handler.dart';
 
-class UploadBuktiPage extends StatefulWidget {
+class UploadBuktiScreen extends StatefulWidget {
   final String? initialJenis;
-  const UploadBuktiPage({super.key, this.initialJenis});
+  const UploadBuktiScreen({super.key, this.initialJenis});
 
   @override
-  State<UploadBuktiPage> createState() => _UploadBuktiPageState();
+  State<UploadBuktiScreen> createState() => _UploadBuktiScreenState();
 }
 
-class _UploadBuktiPageState extends State<UploadBuktiPage> {
+class _UploadBuktiScreenState extends State<UploadBuktiScreen> {
   final _keteranganController = TextEditingController();
   late String _jenis;
   File? _image;
@@ -40,9 +41,7 @@ class _UploadBuktiPageState extends State<UploadBuktiPage> {
         imageQuality: 85,
       );
       if (pickedFile != null && mounted) {
-        setState(() {
-          _image = File(pickedFile.path);
-        });
+        setState(() => _image = File(pickedFile.path));
       }
     } catch (e) {
       if (mounted) {
@@ -89,7 +88,7 @@ class _UploadBuktiPageState extends State<UploadBuktiPage> {
                   width: 72,
                   height: 72,
                   decoration: BoxDecoration(
-                    color: Colors.green.withValues(alpha: 0.1),
+                    color: Colors.green.withValues(alpha: 0.12),
                     shape: BoxShape.circle,
                   ),
                   child: const Icon(
@@ -111,17 +110,17 @@ class _UploadBuktiPageState extends State<UploadBuktiPage> {
                 Text(
                   'Data absensi hari ini telah diperbarui sebagai $_jenis.',
                   textAlign: TextAlign.center,
-                  style: TextStyle(fontSize: 14, color: Colors.grey[600]),
+                  style: TextStyle(
+                    fontSize: 14,
+                    color: Theme.of(context).colorScheme.onSurfaceVariant,
+                  ),
                 ),
               ],
             ),
             actions: [
               ElevatedButton(
                 onPressed: () => Navigator.of(dialogCtx).pop(),
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: Colors.green,
-                  foregroundColor: Colors.white,
-                ),
+                style: ElevatedButton.styleFrom(backgroundColor: Colors.green),
                 child: const Text('Selesai'),
               ),
             ],
@@ -144,11 +143,11 @@ class _UploadBuktiPageState extends State<UploadBuktiPage> {
 
   @override
   Widget build(BuildContext context) {
+    final muted = Theme.of(context).colorScheme.onSurfaceVariant;
     return Scaffold(
       appBar: AppBar(
         title: const Text('Upload Bukti Izin/Sakit'),
-        backgroundColor: Colors.orange,
-        foregroundColor: Colors.white,
+        backgroundColor: AppTheme.walikelasRoleColor,
       ),
       body: SingleChildScrollView(
         padding: const EdgeInsets.all(20),
@@ -156,18 +155,16 @@ class _UploadBuktiPageState extends State<UploadBuktiPage> {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             Card(
-              elevation: 2,
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(14),
-              ),
               child: Padding(
                 padding: const EdgeInsets.all(16),
                 child: DropdownButtonFormField<String>(
                   initialValue: _jenis,
                   decoration: const InputDecoration(
                     labelText: 'Jenis Bukti',
-                    border: OutlineInputBorder(),
-                    prefixIcon: Icon(Icons.category, color: Colors.orange),
+                    prefixIcon: Icon(
+                      Icons.category,
+                      color: AppTheme.walikelasRoleColor,
+                    ),
                   ),
                   items: ['Izin', 'Sakit']
                       .map(
@@ -179,8 +176,9 @@ class _UploadBuktiPageState extends State<UploadBuktiPage> {
                                 value == 'Izin'
                                     ? Icons.event_note
                                     : Icons.healing,
-                                color:
-                                    value == 'Izin' ? Colors.green : Colors.blue,
+                                color: value == 'Izin'
+                                    ? AppTheme.muridRoleColor
+                                    : AppTheme.primaryBright,
                                 size: 20,
                               ),
                               const SizedBox(width: 8),
@@ -191,19 +189,13 @@ class _UploadBuktiPageState extends State<UploadBuktiPage> {
                       )
                       .toList(),
                   onChanged: (value) {
-                    if (value != null) {
-                      setState(() => _jenis = value);
-                    }
+                    if (value != null) setState(() => _jenis = value);
                   },
                 ),
               ),
             ),
             const SizedBox(height: 16),
             Card(
-              elevation: 2,
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(14),
-              ),
               child: Padding(
                 padding: const EdgeInsets.all(16),
                 child: Column(
@@ -213,7 +205,7 @@ class _UploadBuktiPageState extends State<UploadBuktiPage> {
                       'Foto Bukti',
                       style: TextStyle(
                         fontSize: 16,
-                        fontWeight: FontWeight.w600,
+                        fontWeight: FontWeight.w700,
                       ),
                     ),
                     const SizedBox(height: 12),
@@ -221,23 +213,24 @@ class _UploadBuktiPageState extends State<UploadBuktiPage> {
                       Container(
                         height: 190,
                         decoration: BoxDecoration(
-                          border: Border.all(color: Colors.grey.shade300),
+                          border: Border.all(
+                            color: Theme.of(context).dividerColor,
+                          ),
                           borderRadius: BorderRadius.circular(12),
-                          color: Colors.grey[50],
                         ),
                         child: Center(
                           child: Column(
                             mainAxisAlignment: MainAxisAlignment.center,
                             children: [
                               Icon(
-                                Icons.add_photo_alternate,
+                                Icons.add_photo_alternate_outlined,
                                 size: 48,
-                                color: Colors.grey[400],
+                                color: muted,
                               ),
                               const SizedBox(height: 8),
                               Text(
                                 'Belum ada gambar dipilih',
-                                style: TextStyle(color: Colors.grey[600]),
+                                style: TextStyle(color: muted),
                               ),
                             ],
                           ),
@@ -283,10 +276,6 @@ class _UploadBuktiPageState extends State<UploadBuktiPage> {
             ),
             const SizedBox(height: 16),
             Card(
-              elevation: 2,
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(14),
-              ),
               child: Padding(
                 padding: const EdgeInsets.all(16),
                 child: TextField(
@@ -294,7 +283,6 @@ class _UploadBuktiPageState extends State<UploadBuktiPage> {
                   decoration: const InputDecoration(
                     labelText: 'Keterangan (Opsional)',
                     hintText: 'Contoh: Demam sejak semalam / acara keluarga',
-                    border: OutlineInputBorder(),
                   ),
                   maxLines: 3,
                   maxLength: 255,
@@ -302,36 +290,22 @@ class _UploadBuktiPageState extends State<UploadBuktiPage> {
               ),
             ),
             const SizedBox(height: 24),
-            SizedBox(
-              height: 52,
-              child: ElevatedButton.icon(
-                onPressed: _isLoading ? null : _uploadBukti,
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: Colors.orange,
-                  foregroundColor: Colors.white,
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(14),
-                  ),
-                ),
-                icon: _isLoading
-                    ? const SizedBox(
-                        width: 20,
-                        height: 20,
-                        child: CircularProgressIndicator(
-                          strokeWidth: 2,
-                          valueColor:
-                              AlwaysStoppedAnimation<Color>(Colors.white),
-                        ),
-                      )
-                    : const Icon(Icons.cloud_upload),
-                label: Text(
-                  _isLoading ? 'Mengunggah...' : 'Upload Bukti',
-                  style: const TextStyle(
-                    fontSize: 16,
-                    fontWeight: FontWeight.bold,
-                  ),
-                ),
+            ElevatedButton.icon(
+              onPressed: _isLoading ? null : _uploadBukti,
+              style: ElevatedButton.styleFrom(
+                backgroundColor: AppTheme.walikelasRoleColor,
               ),
+              icon: _isLoading
+                  ? const SizedBox(
+                      width: 20,
+                      height: 20,
+                      child: CircularProgressIndicator(
+                        strokeWidth: 2,
+                        valueColor: AlwaysStoppedAnimation<Color>(Colors.white),
+                      ),
+                    )
+                  : const Icon(Icons.cloud_upload),
+              label: Text(_isLoading ? 'Mengunggah...' : 'Upload Bukti'),
             ),
           ],
         ),

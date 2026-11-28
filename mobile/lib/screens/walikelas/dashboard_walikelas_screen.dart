@@ -2,24 +2,28 @@ import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 
-import '../config/api_config.dart';
-import '../services/api_service.dart';
-import '../utils/attendance_ui_utils.dart';
-import '../utils/error_handler.dart';
-import '../utils/wib_time_utils.dart';
-import '../widgets/change_password_dialog.dart';
-import 'role_select_page.dart';
-import 'scan_qr.dart';
-import 'settings_page.dart';
+import '../../config/api_config.dart';
+import '../../services/api_service.dart';
+import '../../theme/app_theme.dart';
+import '../../utils/attendance_ui_utils.dart';
+import '../../utils/error_handler.dart';
+import '../../utils/wib_time_utils.dart';
+import '../../widgets/app_logo_badge.dart';
+import '../../widgets/change_password_dialog.dart';
+import '../../widgets/status_badge.dart';
+import '../auth/role_select_screen.dart';
+import '../auth/settings_screen.dart';
+import '../scanner/scan_qr_screen.dart';
 
-class DashboardWalikelasPage extends StatefulWidget {
-  const DashboardWalikelasPage({super.key});
+class DashboardWalikelasScreen extends StatefulWidget {
+  const DashboardWalikelasScreen({super.key});
 
   @override
-  State<DashboardWalikelasPage> createState() => _DashboardWalikelasPageState();
+  State<DashboardWalikelasScreen> createState() =>
+      _DashboardWalikelasScreenState();
 }
 
-class _DashboardWalikelasPageState extends State<DashboardWalikelasPage> {
+class _DashboardWalikelasScreenState extends State<DashboardWalikelasScreen> {
   int _selectedIndex = 0;
 
   String _userName = 'Loading...';
@@ -140,9 +144,7 @@ class _DashboardWalikelasPageState extends State<DashboardWalikelasPage> {
     if (res['success'] == true) {
       final overall = res['overall_stats'];
       if (overall is Map) {
-        final stats = <String, dynamic>{
-          'total_murid': _students.length,
-        };
+        final stats = <String, dynamic>{'total_murid': _students.length};
         overall.forEach((k, v) {
           stats[k.toString()] = _toInt(v);
         });
@@ -168,7 +170,7 @@ class _DashboardWalikelasPageState extends State<DashboardWalikelasPage> {
     ApiService().clearSession();
     Navigator.pushAndRemoveUntil(
       context,
-      MaterialPageRoute(builder: (_) => const RoleSelectPage()),
+      MaterialPageRoute(builder: (_) => const RoleSelectScreen()),
       (route) => false,
     );
   }
@@ -179,7 +181,7 @@ class _DashboardWalikelasPageState extends State<DashboardWalikelasPage> {
       if (!mounted) return;
       Navigator.pushAndRemoveUntil(
         context,
-        MaterialPageRoute(builder: (_) => const RoleSelectPage()),
+        MaterialPageRoute(builder: (_) => const RoleSelectScreen()),
         (route) => false,
       );
     } catch (e) {
@@ -222,10 +224,7 @@ class _DashboardWalikelasPageState extends State<DashboardWalikelasPage> {
           title: Text('Ubah Status • ${student['nama'] ?? ''}'),
           content: DropdownButtonFormField<String>(
             initialValue: selected,
-            decoration: const InputDecoration(
-              labelText: 'Status Kehadiran',
-              border: OutlineInputBorder(),
-            ),
+            decoration: const InputDecoration(labelText: 'Status Kehadiran'),
             items: allowed
                 .map(
                   (st) => DropdownMenuItem(
@@ -255,10 +254,6 @@ class _DashboardWalikelasPageState extends State<DashboardWalikelasPage> {
             ),
             ElevatedButton(
               onPressed: () => Navigator.of(dialogCtx).pop(selected),
-              style: ElevatedButton.styleFrom(
-                backgroundColor: const Color(0xFF508eeb),
-                foregroundColor: Colors.white,
-              ),
               child: const Text('Simpan'),
             ),
           ],
@@ -281,8 +276,7 @@ class _DashboardWalikelasPageState extends State<DashboardWalikelasPage> {
         context,
         res['message']?.toString() ?? 'Status absensi diperbarui.',
       );
-      await _fetchDailyAttendance();
-      await _fetchMonthlyStats();
+      await Future.wait([_fetchDailyAttendance(), _fetchMonthlyStats()]);
     } else {
       ErrorHandler.showErrorSnackBar(
         context,
@@ -305,33 +299,19 @@ class _DashboardWalikelasPageState extends State<DashboardWalikelasPage> {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Container(
-              padding: const EdgeInsets.all(14),
-              decoration: const BoxDecoration(
-                color: Color(0xFF508eeb),
-                borderRadius: BorderRadius.vertical(top: Radius.circular(16)),
+            AppBar(
+              title: Text(
+                studentName?.isNotEmpty == true
+                    ? 'Bukti • $studentName'
+                    : 'Bukti Izin/Sakit',
               ),
-              child: Row(
-                children: [
-                  const Icon(Icons.photo_library, color: Colors.white),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    child: Text(
-                      studentName?.isNotEmpty == true
-                          ? 'Bukti • $studentName'
-                          : 'Bukti Izin/Sakit',
-                      style: const TextStyle(
-                        color: Colors.white,
-                        fontWeight: FontWeight.bold,
-                      ),
-                    ),
-                  ),
-                  IconButton(
-                    icon: const Icon(Icons.close, color: Colors.white),
-                    onPressed: () => Navigator.of(dialogCtx).pop(),
-                  ),
-                ],
-              ),
+              automaticallyImplyLeading: false,
+              actions: [
+                IconButton(
+                  icon: const Icon(Icons.close),
+                  onPressed: () => Navigator.of(dialogCtx).pop(),
+                ),
+              ],
             ),
             SizedBox(
               height: 320,
@@ -363,65 +343,86 @@ class _DashboardWalikelasPageState extends State<DashboardWalikelasPage> {
   }
 
   Widget _buildBerandaPage() {
-    final dateLabel = DateFormat('EEEE, d MMMM yyyy', 'id_ID').format(
-      _selectedDate,
-    );
+    final dateLabel =
+        DateFormat('EEEE, d MMMM yyyy', 'id_ID').format(_selectedDate);
     final isTodaySelected = DateFormat('yyyy-MM-dd').format(_selectedDate) ==
         DateFormat('yyyy-MM-dd').format(WibTimeUtils.nowWib());
+    final muted = Theme.of(context).colorScheme.onSurfaceVariant;
 
     return RefreshIndicator(
       onRefresh: _fetchInitialData,
       child: SingleChildScrollView(
         physics: const AlwaysScrollableScrollPhysics(),
-        padding: const EdgeInsets.all(16.0),
+        padding: const EdgeInsets.fromLTRB(16, 16, 16, 88),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      const Text(
-                        'Selamat Datang!',
-                        style: TextStyle(
-                          fontSize: 26,
-                          fontWeight: FontWeight.bold,
+            Container(
+              padding: const EdgeInsets.all(18),
+              decoration: BoxDecoration(
+                gradient: AppTheme.heroGradient,
+                borderRadius: BorderRadius.circular(18),
+              ),
+              child: Row(
+                children: [
+                  const AppLogoBadge(size: 58, padding: 8, borderRadius: 16),
+                  const SizedBox(width: 14),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          _userName,
+                          style: const TextStyle(
+                            fontSize: 18,
+                            fontWeight: FontWeight.w800,
+                            color: Colors.white,
+                          ),
+                          overflow: TextOverflow.ellipsis,
                         ),
-                      ),
-                      Text(
-                        '$_userName • Kelas $_kelasName',
-                        style: const TextStyle(
-                          fontSize: 14,
-                          color: Colors.black54,
+                        const SizedBox(height: 4),
+                        Text(
+                          'Wali Kelas $_kelasName • ${_students.length} Murid',
+                          style: TextStyle(
+                            fontSize: 13,
+                            color: Colors.white.withValues(alpha: 0.88),
+                          ),
                         ),
-                      ),
-                    ],
+                      ],
+                    ),
                   ),
-                ),
-                OutlinedButton.icon(
-                  onPressed: _pickDate,
-                  icon: const Icon(Icons.calendar_today, size: 16),
-                  label: Text(DateFormat('d MMM', 'id_ID').format(_selectedDate)),
-                ),
-              ],
-            ),
-            const SizedBox(height: 8),
-            Text(
-              dateLabel,
-              style: const TextStyle(color: Colors.grey, fontSize: 13),
+                ],
+              ),
             ),
             const SizedBox(height: 14),
             if (_errorMessage != null) _buildErrorCard(),
             _buildMonthlyStatsCard(),
             const SizedBox(height: 16),
-            const Text(
-              'Kehadiran Siswa',
-              style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const Text(
+                      'Kehadiran Siswa',
+                      style:
+                          TextStyle(fontSize: 17, fontWeight: FontWeight.w700),
+                    ),
+                    Text(
+                      dateLabel,
+                      style: TextStyle(fontSize: 12, color: muted),
+                    ),
+                  ],
+                ),
+                OutlinedButton.icon(
+                  onPressed: _pickDate,
+                  icon: const Icon(Icons.calendar_today, size: 15),
+                  label: Text(DateFormat('d MMM', 'id_ID').format(_selectedDate)),
+                ),
+              ],
             ),
-            const SizedBox(height: 8),
+            const SizedBox(height: 10),
             if (_dailyAttendance.isEmpty)
               const Card(
                 child: Padding(
@@ -444,10 +445,7 @@ class _DashboardWalikelasPageState extends State<DashboardWalikelasPage> {
   }
 
   Widget _buildMonthlyStatsCard() {
-    final totalMurid = _students.length;
     return Card(
-      elevation: 3,
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
       child: Padding(
         padding: const EdgeInsets.all(16.0),
         child: Column(
@@ -455,37 +453,41 @@ class _DashboardWalikelasPageState extends State<DashboardWalikelasPage> {
           children: [
             Text(
               'Rekap ${DateFormat('MMMM yyyy', 'id_ID').format(WibTimeUtils.nowWib())}',
-              style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
+              style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700),
             ),
             const SizedBox(height: 12),
             Row(
               mainAxisAlignment: MainAxisAlignment.spaceAround,
               children: [
-                _statItem('Murid', '$totalMurid', Colors.blue),
-                _statItem(
-                  'Hadir',
-                  '${_monthlyStats['hadir'] ?? 0}',
-                  AttendanceUiUtils.statusColor('hadir'),
+                StatMetricItem(
+                  label: 'Murid',
+                  count: '${_students.length}',
+                  color: AppTheme.primaryBright,
                 ),
-                _statItem(
-                  'Telat',
-                  '${_monthlyStats['terlambat'] ?? 0}',
-                  AttendanceUiUtils.statusColor('terlambat'),
+                StatMetricItem(
+                  label: 'Hadir',
+                  count: '${_monthlyStats['hadir'] ?? 0}',
+                  color: AttendanceUiUtils.statusColor('hadir'),
                 ),
-                _statItem(
-                  'Izin',
-                  '${_monthlyStats['izin'] ?? 0}',
-                  AttendanceUiUtils.statusColor('izin'),
+                StatMetricItem(
+                  label: 'Telat',
+                  count: '${_monthlyStats['terlambat'] ?? 0}',
+                  color: AttendanceUiUtils.statusColor('terlambat'),
                 ),
-                _statItem(
-                  'Sakit',
-                  '${_monthlyStats['sakit'] ?? 0}',
-                  AttendanceUiUtils.statusColor('sakit'),
+                StatMetricItem(
+                  label: 'Izin',
+                  count: '${_monthlyStats['izin'] ?? 0}',
+                  color: AttendanceUiUtils.statusColor('izin'),
                 ),
-                _statItem(
-                  'Alpha',
-                  '${_monthlyStats['alpha'] ?? 0}',
-                  AttendanceUiUtils.statusColor('alpha'),
+                StatMetricItem(
+                  label: 'Sakit',
+                  count: '${_monthlyStats['sakit'] ?? 0}',
+                  color: AttendanceUiUtils.statusColor('sakit'),
+                ),
+                StatMetricItem(
+                  label: 'Alpha',
+                  count: '${_monthlyStats['alpha'] ?? 0}',
+                  color: AttendanceUiUtils.statusColor('alpha'),
                 ),
               ],
             ),
@@ -495,31 +497,14 @@ class _DashboardWalikelasPageState extends State<DashboardWalikelasPage> {
     );
   }
 
-  Widget _statItem(String label, String value, Color color) {
-    return Column(
-      children: [
-        Text(
-          value,
-          style: TextStyle(
-            fontSize: 18,
-            fontWeight: FontWeight.bold,
-            color: color,
-          ),
-        ),
-        const SizedBox(height: 2),
-        Text(label, style: const TextStyle(fontSize: 11, color: Colors.black54)),
-      ],
-    );
-  }
-
   Widget _buildStudentCard(Map student, {required bool canEdit}) {
     final rawStatus = student['status']?.toString();
-    final statusLabel = AttendanceUiUtils.normalizeLabel(rawStatus);
     final statusColor = AttendanceUiUtils.statusColor(rawStatus);
     final statusIcon = AttendanceUiUtils.statusIcon(rawStatus);
     final waktu = WibTimeUtils.formatJam(student['waktu_absen']);
     final fotoBukti = student['foto_bukti']?.toString();
     final keterangan = student['keterangan']?.toString() ?? '';
+    final muted = Theme.of(context).colorScheme.onSurfaceVariant;
 
     Map? docMatch;
     if (fotoBukti != null && fotoBukti.isNotEmpty) {
@@ -538,12 +523,12 @@ class _DashboardWalikelasPageState extends State<DashboardWalikelasPage> {
         children: [
           ListTile(
             leading: CircleAvatar(
-              backgroundColor: statusColor.withValues(alpha: 0.15),
+              backgroundColor: statusColor.withValues(alpha: 0.14),
               child: Icon(statusIcon, color: statusColor),
             ),
             title: Text(
               student['nama']?.toString() ?? '-',
-              style: const TextStyle(fontWeight: FontWeight.bold),
+              style: const TextStyle(fontWeight: FontWeight.w700),
             ),
             subtitle: Text(
               'NIS: ${student['nis'] ?? '-'}${waktu == '-' ? '' : ' • $waktu WIB'}',
@@ -551,22 +536,7 @@ class _DashboardWalikelasPageState extends State<DashboardWalikelasPage> {
             trailing: Row(
               mainAxisSize: MainAxisSize.min,
               children: [
-                Container(
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-                  decoration: BoxDecoration(
-                    color: statusColor,
-                    borderRadius: BorderRadius.circular(12),
-                  ),
-                  child: Text(
-                    statusLabel.toUpperCase(),
-                    style: const TextStyle(
-                      color: Colors.white,
-                      fontSize: 10,
-                      fontWeight: FontWeight.bold,
-                    ),
-                  ),
-                ),
+                StatusBadge(status: rawStatus, fontSize: 10),
                 if (canEdit)
                   IconButton(
                     icon: const Icon(Icons.edit_outlined, size: 20),
@@ -579,16 +549,19 @@ class _DashboardWalikelasPageState extends State<DashboardWalikelasPage> {
                 ? () => _showPhotoDialog(fotoBukti, student['nama']?.toString())
                 : null,
           ),
-          if (keterangan.isNotEmpty || (fotoBukti != null && fotoBukti.isNotEmpty))
+          if (keterangan.isNotEmpty ||
+              (fotoBukti != null && fotoBukti.isNotEmpty))
             Padding(
               padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
               child: Container(
                 width: double.infinity,
                 padding: const EdgeInsets.all(10),
                 decoration: BoxDecoration(
-                  color: Colors.grey[50],
-                  borderRadius: BorderRadius.circular(8),
-                  border: Border.all(color: Colors.grey.shade200),
+                  color: Theme.of(context)
+                      .colorScheme
+                      .surfaceContainerHighest
+                      .withValues(alpha: 0.35),
+                  borderRadius: BorderRadius.circular(10),
                 ),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -602,7 +575,7 @@ class _DashboardWalikelasPageState extends State<DashboardWalikelasPage> {
                         docMatch['waktu_upload_readable'] != null)
                       Text(
                         'Upload: ${WibTimeUtils.formatJam(docMatch['waktu_upload_readable'])} WIB',
-                        style: const TextStyle(fontSize: 12, color: Colors.grey),
+                        style: TextStyle(fontSize: 12, color: muted),
                       ),
                     if (fotoBukti != null && fotoBukti.isNotEmpty)
                       InkWell(
@@ -610,18 +583,22 @@ class _DashboardWalikelasPageState extends State<DashboardWalikelasPage> {
                           fotoBukti,
                           student['nama']?.toString(),
                         ),
-                        child: Padding(
-                          padding: const EdgeInsets.only(top: 6),
+                        child: const Padding(
+                          padding: EdgeInsets.only(top: 6),
                           child: Row(
                             mainAxisSize: MainAxisSize.min,
                             children: [
-                              Icon(Icons.image, size: 15, color: Colors.blue[700]),
-                              const SizedBox(width: 4),
+                              Icon(
+                                Icons.image,
+                                size: 15,
+                                color: AppTheme.primaryBright,
+                              ),
+                              SizedBox(width: 4),
                               Text(
                                 'Lihat Bukti Foto',
                                 style: TextStyle(
                                   fontSize: 12,
-                                  color: Colors.blue[700],
+                                  color: AppTheme.primaryBright,
                                   fontWeight: FontWeight.w600,
                                 ),
                               ),
@@ -639,60 +616,60 @@ class _DashboardWalikelasPageState extends State<DashboardWalikelasPage> {
   }
 
   Widget _buildProfilPage() {
+    final muted = Theme.of(context).colorScheme.onSurfaceVariant;
     return SingleChildScrollView(
       padding: const EdgeInsets.all(20),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           const Center(
-            child: CircleAvatar(
-              radius: 48,
-              backgroundColor: Color(0xFF508eeb),
-              child: Icon(Icons.supervisor_account, size: 50, color: Colors.white),
-            ),
+            child: AppLogoBadge(size: 84, padding: 12, borderRadius: 22),
           ),
           const SizedBox(height: 16),
           Center(
             child: Text(
               _userName,
-              style: const TextStyle(fontSize: 22, fontWeight: FontWeight.bold),
+              style: const TextStyle(fontSize: 21, fontWeight: FontWeight.bold),
             ),
           ),
           const SizedBox(height: 6),
           Center(
             child: Text(
-              'Wali Kelas $_kelasName • NIP: $_userNip',
-              style: const TextStyle(color: Colors.black54),
+              'Wali Kelas $_kelasName • NIP $_userNip',
+              style: TextStyle(color: muted),
             ),
           ),
           const SizedBox(height: 24),
-          ListTile(
-            leading: const Icon(Icons.lock_reset, color: Color(0xFF508eeb)),
-            title: const Text('Ubah Password'),
-            trailing: const Icon(Icons.arrow_forward_ios, size: 16),
-            onTap: () => showChangePasswordDialog(context),
-          ),
-          ListTile(
-            leading: const Icon(Icons.settings, color: Color(0xFF508eeb)),
-            title: const Text('Pengaturan Server'),
-            trailing: const Icon(Icons.arrow_forward_ios, size: 16),
-            onTap: () {
-              Navigator.push(
-                context,
-                MaterialPageRoute(builder: (_) => const SettingsPage()),
-              );
-            },
+          Card(
+            child: Column(
+              children: [
+                ListTile(
+                  leading: const Icon(Icons.lock_reset),
+                  title: const Text('Ubah Password'),
+                  trailing: const Icon(Icons.chevron_right),
+                  onTap: () => showChangePasswordDialog(context),
+                ),
+                const Divider(height: 1),
+                ListTile(
+                  leading: const Icon(Icons.settings),
+                  title: const Text('Pengaturan Server'),
+                  trailing: const Icon(Icons.chevron_right),
+                  onTap: () {
+                    Navigator.push(
+                      context,
+                      MaterialPageRoute(builder: (_) => const SettingsScreen()),
+                    );
+                  },
+                ),
+              ],
+            ),
           ),
           const SizedBox(height: 16),
           ElevatedButton.icon(
             onPressed: _logout,
             icon: const Icon(Icons.logout),
             label: const Text('Logout'),
-            style: ElevatedButton.styleFrom(
-              backgroundColor: Colors.red,
-              foregroundColor: Colors.white,
-              padding: const EdgeInsets.symmetric(vertical: 14),
-            ),
+            style: ElevatedButton.styleFrom(backgroundColor: Colors.red),
           ),
         ],
       ),
@@ -702,7 +679,7 @@ class _DashboardWalikelasPageState extends State<DashboardWalikelasPage> {
   Widget _buildErrorCard() {
     return Card(
       margin: const EdgeInsets.only(bottom: 14),
-      color: Colors.red.shade50,
+      color: Colors.red.withValues(alpha: 0.08),
       child: Padding(
         padding: const EdgeInsets.all(14),
         child: Column(
@@ -710,15 +687,12 @@ class _DashboardWalikelasPageState extends State<DashboardWalikelasPage> {
           children: [
             Text(
               _errorMessage ?? 'Terjadi kesalahan',
-              style: TextStyle(color: Colors.red.shade700),
+              style: const TextStyle(color: Colors.red),
             ),
             const SizedBox(height: 8),
             ElevatedButton(
               onPressed: _fetchInitialData,
-              style: ElevatedButton.styleFrom(
-                backgroundColor: Colors.red.shade700,
-                foregroundColor: Colors.white,
-              ),
+              style: ElevatedButton.styleFrom(backgroundColor: Colors.red),
               child: const Text('Coba Lagi'),
             ),
           ],
@@ -733,15 +707,14 @@ class _DashboardWalikelasPageState extends State<DashboardWalikelasPage> {
     return Scaffold(
       appBar: AppBar(
         title: Text(_selectedIndex == 0 ? 'Dashboard Wali Kelas' : 'Profil'),
-        backgroundColor: const Color(0xFF508eeb),
         automaticallyImplyLeading: false,
       ),
       floatingActionButton: _selectedIndex == 0
-          ? FloatingActionButton(
+          ? FloatingActionButton.extended(
               onPressed: () async {
                 await Navigator.push(
                   context,
-                  MaterialPageRoute(builder: (_) => const ScanQRPage()),
+                  MaterialPageRoute(builder: (_) => const ScanQrScreen()),
                 );
                 if (mounted) {
                   await Future.wait([
@@ -750,9 +723,8 @@ class _DashboardWalikelasPageState extends State<DashboardWalikelasPage> {
                   ]);
                 }
               },
-              backgroundColor: const Color(0xFF508eeb),
-              tooltip: 'Scan QR Code',
-              child: const Icon(Icons.qr_code_scanner, color: Colors.white),
+              icon: const Icon(Icons.qr_code_scanner),
+              label: const Text('Scan QR'),
             )
           : null,
       body: _isLoading && _students.isEmpty
@@ -761,16 +733,15 @@ class _DashboardWalikelasPageState extends State<DashboardWalikelasPage> {
       bottomNavigationBar: NavigationBar(
         selectedIndex: _selectedIndex,
         onDestinationSelected: (i) => setState(() => _selectedIndex = i),
-        indicatorColor: const Color(0xFF508eeb).withValues(alpha: 0.2),
         destinations: const [
           NavigationDestination(
             icon: Icon(Icons.home_outlined),
-            selectedIcon: Icon(Icons.home, color: Color(0xFF508eeb)),
+            selectedIcon: Icon(Icons.home),
             label: 'Beranda',
           ),
           NavigationDestination(
             icon: Icon(Icons.person_outline),
-            selectedIcon: Icon(Icons.person, color: Color(0xFF508eeb)),
+            selectedIcon: Icon(Icons.person),
             label: 'Profil',
           ),
         ],

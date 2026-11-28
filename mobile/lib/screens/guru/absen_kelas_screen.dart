@@ -2,22 +2,24 @@ import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 
-import '../config/api_config.dart';
-import '../services/api_service.dart';
-import '../utils/attendance_ui_utils.dart';
-import '../utils/error_handler.dart';
-import '../utils/wib_time_utils.dart';
-import '../widgets/live_wib_clock.dart';
+import '../../config/api_config.dart';
+import '../../services/api_service.dart';
+import '../../theme/app_theme.dart';
+import '../../utils/attendance_ui_utils.dart';
+import '../../utils/error_handler.dart';
+import '../../utils/wib_time_utils.dart';
+import '../../widgets/live_wib_clock.dart';
+import '../../widgets/status_badge.dart';
 
-class AbsenHariIniPage extends StatefulWidget {
+class AbsenKelasScreen extends StatefulWidget {
   final int id;
-  const AbsenHariIniPage({super.key, required this.id});
+  const AbsenKelasScreen({super.key, required this.id});
 
   @override
-  State<AbsenHariIniPage> createState() => _AbsenHariIniPageState();
+  State<AbsenKelasScreen> createState() => _AbsenKelasScreenState();
 }
 
-class _AbsenHariIniPageState extends State<AbsenHariIniPage> {
+class _AbsenKelasScreenState extends State<AbsenKelasScreen> {
   List<dynamic> _absensiData = [];
   bool _isLoading = true;
   String? _errorMessage;
@@ -107,10 +109,7 @@ class _AbsenHariIniPageState extends State<AbsenHariIniPage> {
           title: Text('Update Status • ${student['nama'] ?? ''}'),
           content: DropdownButtonFormField<String>(
             initialValue: selected,
-            decoration: const InputDecoration(
-              labelText: 'Pilih Status Baru',
-              border: OutlineInputBorder(),
-            ),
+            decoration: const InputDecoration(labelText: 'Pilih Status Baru'),
             items: allowed
                 .map(
                   (value) => DropdownMenuItem(
@@ -140,10 +139,6 @@ class _AbsenHariIniPageState extends State<AbsenHariIniPage> {
             ),
             ElevatedButton(
               onPressed: () => Navigator.of(dialogCtx).pop(selected),
-              style: ElevatedButton.styleFrom(
-                backgroundColor: const Color(0xFF508eeb),
-                foregroundColor: Colors.white,
-              ),
               child: const Text('Simpan'),
             ),
           ],
@@ -202,32 +197,15 @@ class _AbsenHariIniPageState extends State<AbsenHariIniPage> {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Container(
-              padding: const EdgeInsets.all(14),
-              decoration: const BoxDecoration(
-                color: Color(0xFF508eeb),
-                borderRadius: BorderRadius.vertical(top: Radius.circular(16)),
-              ),
-              child: Row(
-                children: [
-                  const Icon(Icons.image, color: Colors.white),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: Text(
-                      'Bukti Absensi - $studentName',
-                      style: const TextStyle(
-                        color: Colors.white,
-                        fontWeight: FontWeight.bold,
-                      ),
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                  ),
-                  IconButton(
-                    icon: const Icon(Icons.close, color: Colors.white),
-                    onPressed: () => Navigator.of(dialogCtx).pop(),
-                  ),
-                ],
-              ),
+            AppBar(
+              title: Text('Bukti • $studentName'),
+              automaticallyImplyLeading: false,
+              actions: [
+                IconButton(
+                  icon: const Icon(Icons.close),
+                  onPressed: () => Navigator.of(dialogCtx).pop(),
+                ),
+              ],
             ),
             SizedBox(
               height: 300,
@@ -335,32 +313,38 @@ class _AbsenHariIniPageState extends State<AbsenHariIniPage> {
     return Card(
       margin: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
       child: Padding(
-        padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 12),
+        padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 12),
         child: Row(
           mainAxisAlignment: MainAxisAlignment.spaceAround,
           children: [
-            _statBadge('Hadir', _stats['hadir'] ?? 0, 'hadir'),
-            _statBadge('Telat', _stats['terlambat'] ?? 0, 'terlambat'),
-            _statBadge('Izin', _stats['izin'] ?? 0, 'izin'),
-            _statBadge('Sakit', _stats['sakit'] ?? 0, 'sakit'),
-            _statBadge('Alpha', _stats['alpha'] ?? 0, 'alpha'),
+            StatMetricItem(
+              label: 'Hadir',
+              count: '${_stats['hadir'] ?? 0}',
+              color: AttendanceUiUtils.statusColor('hadir'),
+            ),
+            StatMetricItem(
+              label: 'Telat',
+              count: '${_stats['terlambat'] ?? 0}',
+              color: AttendanceUiUtils.statusColor('terlambat'),
+            ),
+            StatMetricItem(
+              label: 'Izin',
+              count: '${_stats['izin'] ?? 0}',
+              color: AttendanceUiUtils.statusColor('izin'),
+            ),
+            StatMetricItem(
+              label: 'Sakit',
+              count: '${_stats['sakit'] ?? 0}',
+              color: AttendanceUiUtils.statusColor('sakit'),
+            ),
+            StatMetricItem(
+              label: 'Alpha',
+              count: '${_stats['alpha'] ?? 0}',
+              color: AttendanceUiUtils.statusColor('alpha'),
+            ),
           ],
         ),
       ),
-    );
-  }
-
-  Widget _statBadge(String label, dynamic value, String rawStatus) {
-    final col = AttendanceUiUtils.statusColor(rawStatus);
-    return Column(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        Text(
-          value.toString(),
-          style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: col),
-        ),
-        Text(label, style: const TextStyle(fontSize: 11, color: Colors.black54)),
-      ],
     );
   }
 
@@ -371,8 +355,7 @@ class _AbsenHariIniPageState extends State<AbsenHariIniPage> {
 
     return Scaffold(
       appBar: AppBar(
-        title: Text(_kelasName.isEmpty ? 'Absen Hari Ini' : _kelasName),
-        backgroundColor: const Color(0xFF508eeb),
+        title: Text(_kelasName.isEmpty ? 'Absen Kelas' : _kelasName),
         actions: [
           IconButton(
             icon: const Icon(Icons.refresh),
@@ -407,10 +390,6 @@ class _AbsenHariIniPageState extends State<AbsenHariIniPage> {
                           onPressed: _fetchAbsensiData,
                           icon: const Icon(Icons.refresh),
                           label: const Text('Coba Lagi'),
-                          style: ElevatedButton.styleFrom(
-                            backgroundColor: const Color(0xFF508eeb),
-                            foregroundColor: Colors.white,
-                          ),
                         ),
                       ],
                     ),
@@ -427,7 +406,8 @@ class _AbsenHariIniPageState extends State<AbsenHariIniPage> {
                             Expanded(
                               child: OutlinedButton.icon(
                                 onPressed: () => _selectDate(context),
-                                icon: const Icon(Icons.calendar_today, size: 16),
+                                icon:
+                                    const Icon(Icons.calendar_today, size: 16),
                                 label: Text(
                                   DateFormat('EEEE, d MMMM yyyy', 'id_ID')
                                       .format(_selectedDate),
@@ -450,7 +430,6 @@ class _AbsenHariIniPageState extends State<AbsenHariIniPage> {
                                     child: Text(
                                       'Belum ada data siswa di kelas ini.',
                                       textAlign: TextAlign.center,
-                                      style: TextStyle(color: Colors.grey),
                                     ),
                                   ),
                                 ],
@@ -469,8 +448,6 @@ class _AbsenHariIniPageState extends State<AbsenHariIniPage> {
                                   final studentNis =
                                       item['nis']?.toString() ?? '-';
                                   final status = _resolveStatus(item);
-                                  final statusColor =
-                                      AttendanceUiUtils.statusColor(status);
                                   final jam = _resolveJam(item);
                                   final buktiUrl =
                                       (item['bukti_url'] ?? item['foto_bukti'])
@@ -484,14 +461,10 @@ class _AbsenHariIniPageState extends State<AbsenHariIniPage> {
                                       horizontal: 14,
                                       vertical: 5,
                                     ),
-                                    shape: RoundedRectangleBorder(
-                                      borderRadius: BorderRadius.circular(12),
-                                    ),
                                     child: ListTile(
                                       onTap: () => _showDetailDialog(item),
                                       leading: CircleAvatar(
-                                        backgroundColor:
-                                            const Color(0xFF508eeb),
+                                        backgroundColor: AppTheme.primaryBright,
                                         child: Text(
                                           initial,
                                           style: const TextStyle(
@@ -503,7 +476,7 @@ class _AbsenHariIniPageState extends State<AbsenHariIniPage> {
                                       title: Text(
                                         studentName,
                                         style: const TextStyle(
-                                          fontWeight: FontWeight.bold,
+                                          fontWeight: FontWeight.w700,
                                         ),
                                       ),
                                       subtitle: Text(
@@ -517,7 +490,7 @@ class _AbsenHariIniPageState extends State<AbsenHariIniPage> {
                                             IconButton(
                                               icon: const Icon(
                                                 Icons.image_outlined,
-                                                color: Color(0xFF508eeb),
+                                                color: AppTheme.primaryBright,
                                               ),
                                               tooltip: 'Lihat Bukti',
                                               onPressed: () => _openBuktiViewer(
@@ -525,24 +498,9 @@ class _AbsenHariIniPageState extends State<AbsenHariIniPage> {
                                                 studentName,
                                               ),
                                             ),
-                                          Container(
-                                            padding: const EdgeInsets.symmetric(
-                                              horizontal: 10,
-                                              vertical: 4,
-                                            ),
-                                            decoration: BoxDecoration(
-                                              color: statusColor,
-                                              borderRadius:
-                                                  BorderRadius.circular(10),
-                                            ),
-                                            child: Text(
-                                              status.toUpperCase(),
-                                              style: const TextStyle(
-                                                color: Colors.white,
-                                                fontSize: 10,
-                                                fontWeight: FontWeight.bold,
-                                              ),
-                                            ),
+                                          StatusBadge(
+                                            status: status,
+                                            fontSize: 10,
                                           ),
                                           if (isTodaySelected)
                                             IconButton(

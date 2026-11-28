@@ -1,18 +1,18 @@
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 
-import '../services/api_service.dart';
-import '../utils/wib_time_utils.dart';
-import 'dashboard_guru_page.dart';
-import 'dashboard_murid_page.dart';
-import 'dashboard_walikelas_page.dart';
+import '../../services/api_service.dart';
+import '../../utils/wib_time_utils.dart';
+import '../guru/dashboard_guru_screen.dart';
+import '../murid/dashboard_murid_screen.dart';
+import '../walikelas/dashboard_walikelas_screen.dart';
 
-class NotifikasiAbsenPage extends StatelessWidget {
+class ScanSuccessScreen extends StatelessWidget {
   final String? studentName;
   final String? status;
   final String? waktu;
 
-  const NotifikasiAbsenPage({
+  const ScanSuccessScreen({
     super.key,
     this.studentName,
     this.status,
@@ -26,11 +26,11 @@ class NotifikasiAbsenPage extends StatelessWidget {
         ? WibTimeUtils.formatJamDetik(waktu)
         : DateFormat('HH:mm:ss').format(wibNow);
     final dateFormatted = DateFormat('EEEE, d MMMM yyyy', 'id_ID').format(wibNow);
+    final muted = Theme.of(context).colorScheme.onSurfaceVariant;
 
     return Scaffold(
       appBar: AppBar(
         title: const Text('e-Absen Sebelas'),
-        backgroundColor: const Color(0xFF508eeb),
         automaticallyImplyLeading: false,
       ),
       body: Center(
@@ -43,7 +43,7 @@ class NotifikasiAbsenPage extends StatelessWidget {
                 width: 112,
                 height: 112,
                 decoration: BoxDecoration(
-                  color: Colors.green[50],
+                  color: Colors.green.withValues(alpha: 0.1),
                   shape: BoxShape.circle,
                   border: Border.all(color: Colors.green, width: 3),
                 ),
@@ -67,15 +67,11 @@ class NotifikasiAbsenPage extends StatelessWidget {
                 studentName != null && studentName!.isNotEmpty
                     ? '$studentName (${status ?? 'Hadir'})'
                     : 'Data absensi telah berhasil dicatat',
-                style: const TextStyle(fontSize: 16, color: Colors.black54),
+                style: TextStyle(fontSize: 16, color: muted),
                 textAlign: TextAlign.center,
               ),
-              const SizedBox(height: 32),
+              const SizedBox(height: 28),
               Card(
-                elevation: 3,
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(16),
-                ),
                 child: Padding(
                   padding: const EdgeInsets.all(20.0),
                   child: Column(
@@ -83,32 +79,32 @@ class NotifikasiAbsenPage extends StatelessWidget {
                       Row(
                         mainAxisAlignment: MainAxisAlignment.center,
                         children: [
-                          const Icon(
+                          Icon(
                             Icons.access_time,
-                            color: Color(0xFF508eeb),
+                            color: Theme.of(context).colorScheme.primary,
                           ),
                           const SizedBox(width: 8),
                           Text(
                             '$timeFormatted WIB',
-                            style: const TextStyle(
+                            style: TextStyle(
                               fontSize: 22,
                               fontWeight: FontWeight.bold,
-                              color: Color(0xFF508eeb),
+                              color: Theme.of(context).colorScheme.primary,
                             ),
                           ),
                         ],
                       ),
-                      const SizedBox(height: 12),
+                      const SizedBox(height: 10),
                       Text(
                         dateFormatted,
-                        style: const TextStyle(fontSize: 15, color: Colors.grey),
+                        style: TextStyle(fontSize: 15, color: muted),
                         textAlign: TextAlign.center,
                       ),
                     ],
                   ),
                 ),
               ),
-              const SizedBox(height: 32),
+              const SizedBox(height: 28),
               Row(
                 children: [
                   Expanded(
@@ -118,9 +114,9 @@ class NotifikasiAbsenPage extends StatelessWidget {
                             (await ApiService().getUserType())?.toLowerCase();
                         if (!context.mounted) return;
                         final Widget dest = switch (userType) {
-                          'murid' || 'siswa' => const DashboardMuridPage(),
-                          'walikelas' => const DashboardWalikelasPage(),
-                          _ => const DashboardGuruPage(),
+                          'murid' || 'siswa' => const DashboardMuridScreen(),
+                          'walikelas' => const DashboardWalikelasScreen(),
+                          _ => const DashboardGuruScreen(),
                         };
                         Navigator.pushAndRemoveUntil(
                           context,
@@ -130,30 +126,14 @@ class NotifikasiAbsenPage extends StatelessWidget {
                       },
                       icon: const Icon(Icons.home),
                       label: const Text('Dashboard'),
-                      style: ElevatedButton.styleFrom(
-                        backgroundColor: const Color(0xFF508eeb),
-                        foregroundColor: Colors.white,
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(12),
-                        ),
-                        padding: const EdgeInsets.symmetric(vertical: 14),
-                      ),
                     ),
                   ),
-                  const SizedBox(width: 14),
+                  const SizedBox(width: 12),
                   Expanded(
                     child: OutlinedButton.icon(
                       onPressed: () => Navigator.pop(context),
                       icon: const Icon(Icons.qr_code_scanner),
                       label: const Text('Scan Lagi'),
-                      style: OutlinedButton.styleFrom(
-                        foregroundColor: const Color(0xFF508eeb),
-                        side: const BorderSide(color: Color(0xFF508eeb)),
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(12),
-                        ),
-                        padding: const EdgeInsets.symmetric(vertical: 14),
-                      ),
                     ),
                   ),
                 ],

@@ -1,18 +1,18 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
-import '../config/api_config.dart';
-import '../services/api_service.dart';
-import '../utils/error_handler.dart';
+import '../../config/api_config.dart';
+import '../../services/api_service.dart';
+import '../../utils/error_handler.dart';
 
-class SettingsPage extends StatefulWidget {
-  const SettingsPage({super.key});
+class SettingsScreen extends StatefulWidget {
+  const SettingsScreen({super.key});
 
   @override
-  State<SettingsPage> createState() => _SettingsPageState();
+  State<SettingsScreen> createState() => _SettingsScreenState();
 }
 
-class _SettingsPageState extends State<SettingsPage> {
+class _SettingsScreenState extends State<SettingsScreen> {
   final _serverUrlController = TextEditingController();
   bool _testingConnection = false;
 
@@ -84,55 +84,50 @@ class _SettingsPageState extends State<SettingsPage> {
 
   @override
   Widget build(BuildContext context) {
+    final muted = Theme.of(context).colorScheme.onSurfaceVariant;
+
     return Scaffold(
-      appBar: AppBar(
-        title: const Text('Pengaturan Server'),
-        backgroundColor: const Color(0xFF508eeb),
-      ),
+      appBar: AppBar(title: const Text('Pengaturan Server')),
       body: SingleChildScrollView(
         padding: const EdgeInsets.all(16.0),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             Card(
-              elevation: 3,
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(12),
-              ),
               child: Padding(
-                padding: const EdgeInsets.all(16.0),
+                padding: const EdgeInsets.all(18.0),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    const Row(
+                    Row(
                       children: [
-                        Icon(Icons.dns_outlined, color: Color(0xFF508eeb)),
-                        SizedBox(width: 8),
-                        Expanded(
+                        Icon(
+                          Icons.dns_outlined,
+                          color: Theme.of(context).colorScheme.primary,
+                        ),
+                        const SizedBox(width: 8),
+                        const Expanded(
                           child: Text(
                             'Konfigurasi URL Server API',
                             style: TextStyle(
-                              fontSize: 18,
-                              fontWeight: FontWeight.bold,
+                              fontSize: 17,
+                              fontWeight: FontWeight.w700,
                             ),
                           ),
                         ),
                       ],
                     ),
                     const SizedBox(height: 8),
-                    const Text(
+                    Text(
                       'Masukkan alamat server Laravel (LAN IP seperti 192.168.1.10:8000, emulator 10.0.2.2:8000, atau domain ngrok).',
-                      style: TextStyle(fontSize: 13, color: Colors.black54),
+                      style: TextStyle(fontSize: 13, color: muted),
                     ),
                     const SizedBox(height: 16),
                     TextField(
                       controller: _serverUrlController,
                       decoration: InputDecoration(
                         labelText: 'URL / Host Server',
-                        hintText: 'Contoh: 10.0.2.2:8000 atau xxx.ngrok-free.dev',
-                        border: OutlineInputBorder(
-                          borderRadius: BorderRadius.circular(8),
-                        ),
+                        hintText: '10.0.2.2:8000 atau xxx.ngrok-free.dev',
                         prefixIcon: const Icon(Icons.link),
                         suffixIcon: IconButton(
                           icon: const Icon(Icons.clear),
@@ -145,11 +140,6 @@ class _SettingsPageState extends State<SettingsPage> {
                       width: double.infinity,
                       child: ElevatedButton.icon(
                         onPressed: _testingConnection ? null : _saveServerUrl,
-                        style: ElevatedButton.styleFrom(
-                          backgroundColor: const Color(0xFF508eeb),
-                          foregroundColor: Colors.white,
-                          padding: const EdgeInsets.symmetric(vertical: 12),
-                        ),
                         icon: _testingConnection
                             ? const SizedBox(
                                 width: 16,
@@ -169,7 +159,7 @@ class _SettingsPageState extends State<SettingsPage> {
                         ),
                       ),
                     ),
-                    const SizedBox(height: 8),
+                    const SizedBox(height: 10),
                     SizedBox(
                       width: double.infinity,
                       child: OutlinedButton(
@@ -183,12 +173,8 @@ class _SettingsPageState extends State<SettingsPage> {
             ),
             const SizedBox(height: 16),
             Card(
-              elevation: 2,
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(12),
-              ),
               child: Padding(
-                padding: const EdgeInsets.all(16.0),
+                padding: const EdgeInsets.all(18.0),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
@@ -196,7 +182,7 @@ class _SettingsPageState extends State<SettingsPage> {
                       'Konfigurasi Aktif Saat Ini',
                       style: TextStyle(
                         fontSize: 16,
-                        fontWeight: FontWeight.bold,
+                        fontWeight: FontWeight.w700,
                       ),
                     ),
                     const SizedBox(height: 12),
@@ -214,11 +200,12 @@ class _SettingsPageState extends State<SettingsPage> {
   }
 
   Widget _copyRow(String label, String value) {
+    final fillColor = Theme.of(context).colorScheme.surfaceContainerHighest;
     return Container(
-      padding: const EdgeInsets.all(10),
+      padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
-        color: Colors.grey[100],
-        borderRadius: BorderRadius.circular(8),
+        color: fillColor.withValues(alpha: 0.45),
+        borderRadius: BorderRadius.circular(10),
       ),
       child: Row(
         children: [

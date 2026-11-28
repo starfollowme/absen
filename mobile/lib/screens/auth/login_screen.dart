@@ -1,23 +1,25 @@
 import 'package:flutter/material.dart';
 
-import '../services/api_service.dart';
-import '../utils/error_handler.dart';
-import '../utils/validation_utils.dart';
-import 'dashboard_guru_page.dart';
-import 'dashboard_murid_page.dart';
-import 'dashboard_walikelas_page.dart';
-import 'login_walikelas_page.dart';
-import 'settings_page.dart';
+import '../../services/api_service.dart';
+import '../../theme/app_theme.dart';
+import '../../utils/error_handler.dart';
+import '../../utils/validation_utils.dart';
+import '../../widgets/app_logo_badge.dart';
+import '../guru/dashboard_guru_screen.dart';
+import '../murid/dashboard_murid_screen.dart';
+import '../walikelas/dashboard_walikelas_screen.dart';
+import 'login_walikelas_screen.dart';
+import 'settings_screen.dart';
 
-class LoginPage extends StatefulWidget {
+class LoginScreen extends StatefulWidget {
   final bool initialIsMurid;
-  const LoginPage({super.key, this.initialIsMurid = false});
+  const LoginScreen({super.key, this.initialIsMurid = false});
 
   @override
-  State<LoginPage> createState() => _LoginPageState();
+  State<LoginScreen> createState() => _LoginScreenState();
 }
 
-class _LoginPageState extends State<LoginPage> {
+class _LoginScreenState extends State<LoginScreen> {
   final _formKey = GlobalKey<FormState>();
   final _identifierController = TextEditingController();
   final _passwordController = TextEditingController();
@@ -73,9 +75,9 @@ class _LoginPageState extends State<LoginPage> {
             .toLowerCase();
 
         final Widget destination = switch (rawRole) {
-          'murid' || 'siswa' => const DashboardMuridPage(),
-          'walikelas' => const DashboardWalikelasPage(),
-          _ => const DashboardGuruPage(),
+          'murid' || 'siswa' => const DashboardMuridScreen(),
+          'walikelas' => const DashboardWalikelasScreen(),
+          _ => const DashboardGuruScreen(),
         };
 
         Navigator.of(context).pushAndRemoveUntil(
@@ -97,20 +99,21 @@ class _LoginPageState extends State<LoginPage> {
 
   @override
   Widget build(BuildContext context) {
+    final accentColor =
+        _isMuridLogin ? AppTheme.muridRoleColor : AppTheme.guruRoleColor;
+
     return Scaffold(
-      backgroundColor: Colors.grey[50],
       appBar: AppBar(
         backgroundColor: Colors.transparent,
-        elevation: 0,
-        iconTheme: const IconThemeData(color: Color(0xFF508eeb)),
+        foregroundColor: Theme.of(context).colorScheme.primary,
         actions: [
           IconButton(
-            icon: const Icon(Icons.settings, color: Color(0xFF508eeb)),
+            icon: const Icon(Icons.settings),
             tooltip: 'Pengaturan Server',
             onPressed: () {
               Navigator.push(
                 context,
-                MaterialPageRoute(builder: (_) => const SettingsPage()),
+                MaterialPageRoute(builder: (_) => const SettingsScreen()),
               );
             },
           ),
@@ -119,56 +122,43 @@ class _LoginPageState extends State<LoginPage> {
       body: SafeArea(
         child: Center(
           child: SingleChildScrollView(
-            padding: const EdgeInsets.all(24.0),
+            padding: const EdgeInsets.fromLTRB(24, 8, 24, 24),
             child: Column(
               mainAxisAlignment: MainAxisAlignment.center,
               children: [
-                Container(
-                  padding: const EdgeInsets.all(16),
-                  decoration: BoxDecoration(
-                    color: const Color(0xFF508eeb).withValues(alpha: 0.1),
-                    shape: BoxShape.circle,
-                  ),
-                  child: Icon(
-                    _isMuridLogin ? Icons.person : Icons.school,
-                    size: 64,
-                    color: const Color(0xFF508eeb),
-                  ),
-                ),
+                const AppLogoBadge(size: 76, padding: 10, borderRadius: 20),
                 const SizedBox(height: 16),
-                const Text(
+                Text(
                   'e-Absen Sebelas',
-                  style: TextStyle(
-                    fontSize: 28,
-                    fontWeight: FontWeight.bold,
-                    color: Color(0xFF508eeb),
-                  ),
+                  style: Theme.of(context).textTheme.headlineSmall?.copyWith(
+                        fontWeight: FontWeight.w800,
+                        color: Theme.of(context).colorScheme.primary,
+                      ),
                 ),
                 const SizedBox(height: 8),
                 Container(
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 14,
+                    vertical: 5,
+                  ),
                   decoration: BoxDecoration(
-                    color: const Color(0xFF508eeb).withValues(alpha: 0.1),
-                    borderRadius: BorderRadius.circular(16),
+                    color: accentColor.withValues(alpha: 0.12),
+                    borderRadius: BorderRadius.circular(999),
                   ),
                   child: Text(
-                    _isMuridLogin ? 'MURID' : 'GURU',
-                    style: const TextStyle(
-                      fontSize: 14,
-                      fontWeight: FontWeight.bold,
-                      color: Color(0xFF508eeb),
+                    _isMuridLogin ? 'MASUK SEBAGAI MURID' : 'MASUK SEBAGAI GURU',
+                    style: TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w700,
+                      color: accentColor,
+                      letterSpacing: 0.5,
                     ),
                   ),
                 ),
-                const SizedBox(height: 28),
+                const SizedBox(height: 24),
                 Card(
-                  elevation: 4,
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(16),
-                  ),
                   child: Padding(
-                    padding: const EdgeInsets.all(24.0),
+                    padding: const EdgeInsets.all(22.0),
                     child: Form(
                       key: _formKey,
                       child: Column(
@@ -177,17 +167,13 @@ class _LoginPageState extends State<LoginPage> {
                           TextFormField(
                             controller: _identifierController,
                             keyboardType: TextInputType.number,
+                            textInputAction: TextInputAction.next,
                             decoration: InputDecoration(
                               labelText: _isMuridLogin ? 'NIS' : 'NIP',
                               hintText: _isMuridLogin
                                   ? 'Masukkan NIS Anda'
                                   : 'Masukkan NIP Anda',
                               prefixIcon: const Icon(Icons.badge_outlined),
-                              border: OutlineInputBorder(
-                                borderRadius: BorderRadius.circular(12),
-                              ),
-                              filled: true,
-                              fillColor: Colors.grey[50],
                             ),
                             validator: _isMuridLogin
                                 ? ValidationUtils.validateNis
@@ -197,6 +183,8 @@ class _LoginPageState extends State<LoginPage> {
                           TextFormField(
                             controller: _passwordController,
                             obscureText: _obscurePassword,
+                            textInputAction: TextInputAction.done,
+                            onFieldSubmitted: (_) => _isLoading ? null : _login(),
                             decoration: InputDecoration(
                               labelText: 'Password',
                               hintText: 'Masukkan Password Anda',
@@ -211,66 +199,52 @@ class _LoginPageState extends State<LoginPage> {
                                   () => _obscurePassword = !_obscurePassword,
                                 ),
                               ),
-                              border: OutlineInputBorder(
-                                borderRadius: BorderRadius.circular(12),
-                              ),
-                              filled: true,
-                              fillColor: Colors.grey[50],
                             ),
                             validator: ValidationUtils.validatePassword,
                           ),
                           const SizedBox(height: 24),
-                          SizedBox(
-                            height: 50,
-                            child: ElevatedButton(
-                              onPressed: _isLoading ? null : _login,
-                              style: ElevatedButton.styleFrom(
-                                backgroundColor: const Color(0xFF508eeb),
-                                foregroundColor: Colors.white,
-                                shape: RoundedRectangleBorder(
-                                  borderRadius: BorderRadius.circular(12),
-                                ),
-                              ),
-                              child: _isLoading
-                                  ? const SizedBox(
-                                      height: 20,
-                                      width: 20,
-                                      child: CircularProgressIndicator(
-                                        strokeWidth: 2,
-                                        valueColor:
-                                            AlwaysStoppedAnimation<Color>(
-                                          Colors.white,
-                                        ),
-                                      ),
-                                    )
-                                  : Text(
-                                      _isMuridLogin
-                                          ? 'Login Murid'
-                                          : 'Login Guru',
-                                      style: const TextStyle(
-                                        fontSize: 16,
-                                        fontWeight: FontWeight.bold,
+                          ElevatedButton(
+                            onPressed: _isLoading ? null : _login,
+                            style: ElevatedButton.styleFrom(
+                              backgroundColor: accentColor,
+                            ),
+                            child: _isLoading
+                                ? const SizedBox(
+                                    height: 20,
+                                    width: 20,
+                                    child: CircularProgressIndicator(
+                                      strokeWidth: 2,
+                                      valueColor: AlwaysStoppedAnimation<Color>(
+                                        Colors.white,
                                       ),
                                     ),
-                            ),
+                                  )
+                                : Text(
+                                    _isMuridLogin
+                                        ? 'Login Murid'
+                                        : 'Login Guru',
+                                  ),
                           ),
-                          const SizedBox(height: 16),
+                          const SizedBox(height: 12),
                           Row(
                             mainAxisAlignment: MainAxisAlignment.center,
                             children: [
                               Text(
-                                _isMuridLogin ? 'Guru?' : 'Murid?',
-                                style: TextStyle(color: Colors.grey.shade600),
+                                _isMuridLogin
+                                    ? 'Akun Guru?'
+                                    : 'Akun Murid?',
+                                style: TextStyle(
+                                  color: Theme.of(context)
+                                      .colorScheme
+                                      .onSurfaceVariant,
+                                ),
                               ),
                               TextButton(
                                 onPressed: _isLoading ? null : _toggleMode,
-                                style: TextButton.styleFrom(
-                                  foregroundColor: const Color(0xFF508eeb),
-                                ),
                                 child: Text(
                                   _isMuridLogin ? 'Login Guru' : 'Login Murid',
                                   style: const TextStyle(
-                                    fontWeight: FontWeight.bold,
+                                    fontWeight: FontWeight.w700,
                                   ),
                                 ),
                               ),
@@ -281,23 +255,19 @@ class _LoginPageState extends State<LoginPage> {
                     ),
                   ),
                 ),
-                const SizedBox(height: 20),
+                const SizedBox(height: 16),
                 TextButton(
                   onPressed: _isLoading
                       ? null
                       : () => Navigator.push(
                             context,
                             MaterialPageRoute(
-                              builder: (_) => const LoginWalikelasPage(),
+                              builder: (_) => const LoginWalikelasScreen(),
                             ),
                           ),
                   child: const Text(
                     'Login sebagai Wali Kelas',
-                    style: TextStyle(
-                      color: Color(0xFF508eeb),
-                      fontWeight: FontWeight.w600,
-                      fontSize: 15,
-                    ),
+                    style: TextStyle(fontWeight: FontWeight.w600),
                   ),
                 ),
               ],

@@ -2,29 +2,32 @@ import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import 'package:qr_flutter/qr_flutter.dart';
 
-import '../services/api_service.dart';
-import '../utils/attendance_ui_utils.dart';
-import '../utils/error_handler.dart';
-import '../utils/wib_time_utils.dart';
-import 'profile_page.dart';
-import 'riwayat_absensi_page.dart';
-import 'role_select_page.dart';
-import 'upload_bukti_page.dart';
+import '../../services/api_service.dart';
+import '../../theme/app_theme.dart';
+import '../../utils/attendance_ui_utils.dart';
+import '../../utils/error_handler.dart';
+import '../../utils/wib_time_utils.dart';
+import '../../widgets/app_logo_badge.dart';
+import '../../widgets/status_badge.dart';
+import '../auth/role_select_screen.dart';
+import 'profile_murid_screen.dart';
+import 'riwayat_absensi_screen.dart';
+import 'upload_bukti_screen.dart';
 
-class DashboardMuridPage extends StatefulWidget {
-  const DashboardMuridPage({super.key});
+class DashboardMuridScreen extends StatefulWidget {
+  const DashboardMuridScreen({super.key});
 
   @override
-  State<DashboardMuridPage> createState() => _DashboardMuridPageState();
+  State<DashboardMuridScreen> createState() => _DashboardMuridScreenState();
 }
 
-class _DashboardMuridPageState extends State<DashboardMuridPage> {
+class _DashboardMuridScreenState extends State<DashboardMuridScreen> {
   String _userName = 'Loading...';
   String _userNis = '-';
   String _kelas = '-';
   String? _statusAbsensi;
   bool _isAbsen = false;
-  late String _tanggalHariIni;
+  late final String _tanggalHariIni;
   String? _errorMessage;
   bool _isLoading = true;
   bool _isQrDialogVisible = false;
@@ -102,7 +105,8 @@ class _DashboardMuridPageState extends State<DashboardMuridPage> {
 
     if (response['success'] == true) {
       final data = response['data'];
-      final rawStatus = (data is Map ? data['status'] : null) ?? response['status'];
+      final rawStatus =
+          (data is Map ? data['status'] : null) ?? response['status'];
       setState(() {
         _isAbsen = response['is_absen'] == true;
         _statusAbsensi = rawStatus?.toString();
@@ -168,7 +172,7 @@ class _DashboardMuridPageState extends State<DashboardMuridPage> {
       if (!mounted) return;
       Navigator.pushAndRemoveUntil(
         context,
-        MaterialPageRoute(builder: (_) => const RoleSelectPage()),
+        MaterialPageRoute(builder: (_) => const RoleSelectScreen()),
         (route) => false,
       );
     } catch (e) {
@@ -184,9 +188,7 @@ class _DashboardMuridPageState extends State<DashboardMuridPage> {
   Future<void> _navigateToUploadPageWithType(String jenis) async {
     final uploaded = await Navigator.push<bool>(
       context,
-      MaterialPageRoute(
-        builder: (_) => UploadBuktiPage(initialJenis: jenis),
-      ),
+      MaterialPageRoute(builder: (_) => UploadBuktiScreen(initialJenis: jenis)),
     );
     if (uploaded == true && mounted) {
       await _fetchData();
@@ -213,9 +215,9 @@ class _DashboardMuridPageState extends State<DashboardMuridPage> {
             ),
             const SizedBox(height: 16),
             ListTile(
-              leading: const CircleAvatar(
-                backgroundColor: Color(0xFFE8F5E9),
-                child: Icon(Icons.event_note, color: Colors.green),
+              leading: CircleAvatar(
+                backgroundColor: Colors.teal.withValues(alpha: 0.14),
+                child: const Icon(Icons.event_note, color: Colors.teal),
               ),
               title: const Text('Izin'),
               subtitle: const Text('Upload surat atau bukti izin'),
@@ -225,9 +227,9 @@ class _DashboardMuridPageState extends State<DashboardMuridPage> {
               },
             ),
             ListTile(
-              leading: const CircleAvatar(
-                backgroundColor: Color(0xFFE3F2FD),
-                child: Icon(Icons.healing, color: Colors.blue),
+              leading: CircleAvatar(
+                backgroundColor: Colors.blue.withValues(alpha: 0.14),
+                child: const Icon(Icons.healing, color: Colors.blue),
               ),
               title: const Text('Sakit'),
               subtitle: const Text('Upload surat sakit'),
@@ -254,60 +256,62 @@ class _DashboardMuridPageState extends State<DashboardMuridPage> {
     showDialog<void>(
       context: context,
       builder: (dialogCtx) => Dialog(
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(22)),
         child: Padding(
           padding: const EdgeInsets.all(24.0),
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
+              const AppLogoBadge(size: 56, padding: 8, borderRadius: 16),
+              const SizedBox(height: 12),
               const Text(
-                'QR Code Absensi',
-                style: TextStyle(
-                  fontSize: 20,
-                  fontWeight: FontWeight.bold,
-                  color: Color(0xFF508eeb),
-                ),
+                'Kartu QR Absensi',
+                style: TextStyle(fontSize: 19, fontWeight: FontWeight.w800),
               ),
-              const SizedBox(height: 16),
+              const SizedBox(height: 14),
               Container(
                 padding: const EdgeInsets.all(14),
                 decoration: BoxDecoration(
                   color: Colors.white,
-                  borderRadius: BorderRadius.circular(14),
-                  border: Border.all(color: Colors.grey.shade200),
+                  borderRadius: BorderRadius.circular(16),
+                  border: Border.all(color: AppTheme.lightBorder),
                 ),
                 child: QrImageView(
                   data: _userNis,
                   version: QrVersions.auto,
-                  size: 188,
+                  size: 186,
                   backgroundColor: Colors.white,
                 ),
               ),
               const SizedBox(height: 14),
               Text(
-                '$_userName • NIS: $_userNis',
-                style: const TextStyle(fontWeight: FontWeight.w600),
+                '$_userName • NIS $_userNis',
+                style: const TextStyle(fontWeight: FontWeight.w700),
                 textAlign: TextAlign.center,
               ),
-              const SizedBox(height: 6),
+              const SizedBox(height: 4),
               Text(
-                'Tunjukkan QR Code ini kepada guru atau wali kelas',
-                style: TextStyle(fontSize: 12, color: Colors.grey[600]),
+                'Tunjukkan QR Code ini kepada guru atau wali kelas saat pemindaian.',
+                style: TextStyle(
+                  fontSize: 12,
+                  color: Theme.of(context).colorScheme.onSurfaceVariant,
+                ),
                 textAlign: TextAlign.center,
               ),
               const SizedBox(height: 16),
-              TextButton(
-                onPressed: () => Navigator.of(dialogCtx).pop(),
-                child: const Text('Tutup'),
+              SizedBox(
+                width: double.infinity,
+                child: OutlinedButton(
+                  onPressed: () => Navigator.of(dialogCtx).pop(),
+                  child: const Text('Tutup'),
+                ),
               ),
             ],
           ),
         ),
       ),
     ).whenComplete(() {
-      if (mounted) {
-        setState(() => _isQrDialogVisible = false);
-      }
+      if (mounted) setState(() => _isQrDialogVisible = false);
     });
   }
 
@@ -322,7 +326,7 @@ class _DashboardMuridPageState extends State<DashboardMuridPage> {
     showModalBottomSheet<void>(
       context: context,
       shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(16)),
+        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
       ),
       builder: (ctx) => Padding(
         padding: const EdgeInsets.all(20),
@@ -360,7 +364,12 @@ class _DashboardMuridPageState extends State<DashboardMuridPage> {
         children: [
           SizedBox(
             width: 96,
-            child: Text(label, style: const TextStyle(color: Colors.grey)),
+            child: Text(
+              label,
+              style: TextStyle(
+                color: Theme.of(context).colorScheme.onSurfaceVariant,
+              ),
+            ),
           ),
           Expanded(child: Text(value)),
         ],
@@ -381,7 +390,6 @@ class _DashboardMuridPageState extends State<DashboardMuridPage> {
     return Scaffold(
       appBar: AppBar(
         title: const Text('Dashboard Murid'),
-        backgroundColor: const Color(0xFF508eeb),
         actions: [
           IconButton(
             icon: const Icon(Icons.refresh),
@@ -389,11 +397,11 @@ class _DashboardMuridPageState extends State<DashboardMuridPage> {
             tooltip: 'Refresh Data',
           ),
           IconButton(
-            icon: const Icon(Icons.person),
+            icon: const Icon(Icons.person_outline),
             onPressed: () {
               Navigator.push(
                 context,
-                MaterialPageRoute(builder: (_) => const ProfilePage()),
+                MaterialPageRoute(builder: (_) => const ProfileMuridScreen()),
               );
             },
             tooltip: 'Profil',
@@ -420,19 +428,12 @@ class _DashboardMuridPageState extends State<DashboardMuridPage> {
                           color: Colors.red[400],
                         ),
                         const SizedBox(height: 12),
-                        Text(
-                          _errorMessage!,
-                          textAlign: TextAlign.center,
-                        ),
+                        Text(_errorMessage!, textAlign: TextAlign.center),
                         const SizedBox(height: 16),
                         ElevatedButton.icon(
                           onPressed: _fetchData,
                           icon: const Icon(Icons.refresh),
                           label: const Text('Coba Lagi'),
-                          style: ElevatedButton.styleFrom(
-                            backgroundColor: const Color(0xFF508eeb),
-                            foregroundColor: Colors.white,
-                          ),
                         ),
                       ],
                     ),
@@ -446,19 +447,9 @@ class _DashboardMuridPageState extends State<DashboardMuridPage> {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
-                        const Text(
-                          'Selamat Datang !',
-                          style: TextStyle(
-                            fontSize: 28,
-                            fontWeight: FontWeight.bold,
-                          ),
-                        ),
+                        _buildHeroCard(),
                         const SizedBox(height: 14),
                         Card(
-                          elevation: 3,
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(12),
-                          ),
                           child: Padding(
                             padding: const EdgeInsets.all(16.0),
                             child: Column(
@@ -466,12 +457,14 @@ class _DashboardMuridPageState extends State<DashboardMuridPage> {
                               children: [
                                 Text(
                                   'Hari ini • $_tanggalHariIni',
-                                  style: const TextStyle(
+                                  style: TextStyle(
                                     fontSize: 13,
-                                    color: Colors.black54,
+                                    color: Theme.of(context)
+                                        .colorScheme
+                                        .onSurfaceVariant,
                                   ),
                                 ),
-                                const SizedBox(height: 12),
+                                const SizedBox(height: 10),
                                 Container(
                                   width: double.infinity,
                                   padding: const EdgeInsets.symmetric(
@@ -490,53 +483,11 @@ class _DashboardMuridPageState extends State<DashboardMuridPage> {
                                       Text(
                                         'Status: $statusLabel',
                                         style: const TextStyle(
-                                          fontSize: 18,
-                                          fontWeight: FontWeight.bold,
+                                          fontSize: 17,
+                                          fontWeight: FontWeight.w700,
                                           color: Colors.white,
                                         ),
                                       ),
-                                    ],
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                        ),
-                        const SizedBox(height: 14),
-                        Card(
-                          elevation: 3,
-                          color: const Color(0xFFD1E1FB),
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(12),
-                          ),
-                          child: Padding(
-                            padding: const EdgeInsets.all(16.0),
-                            child: Row(
-                              children: [
-                                CircleAvatar(
-                                  radius: 28,
-                                  backgroundColor: Colors.blue.shade100,
-                                  child: const Icon(
-                                    Icons.person,
-                                    size: 36,
-                                    color: Color(0xFF508eeb),
-                                  ),
-                                ),
-                                const SizedBox(width: 16),
-                                Expanded(
-                                  child: Column(
-                                    crossAxisAlignment:
-                                        CrossAxisAlignment.start,
-                                    children: [
-                                      Text(
-                                        _userName,
-                                        style: const TextStyle(
-                                          fontSize: 18,
-                                          fontWeight: FontWeight.bold,
-                                        ),
-                                      ),
-                                      const SizedBox(height: 4),
-                                      Text('NIS: $_userNis • Kelas: $_kelas'),
                                     ],
                                   ),
                                 ),
@@ -551,8 +502,8 @@ class _DashboardMuridPageState extends State<DashboardMuridPage> {
                               child: _actionTile(
                                 icon: _isQrDialogVisible
                                     ? Icons.qr_code_2
-                                    : Icons.qr_code,
-                                color: const Color(0xFF508eeb),
+                                    : Icons.qr_code_rounded,
+                                color: AppTheme.primaryBright,
                                 label: 'Lihat QR',
                                 onTap: _showQrModal,
                               ),
@@ -560,8 +511,8 @@ class _DashboardMuridPageState extends State<DashboardMuridPage> {
                             const SizedBox(width: 10),
                             Expanded(
                               child: _actionTile(
-                                icon: Icons.upload_file,
-                                color: Colors.orange,
+                                icon: Icons.upload_file_rounded,
+                                color: AppTheme.walikelasRoleColor,
                                 label: 'Upload Bukti',
                                 onTap: _showBuktiTypeSelection,
                               ),
@@ -569,15 +520,15 @@ class _DashboardMuridPageState extends State<DashboardMuridPage> {
                             const SizedBox(width: 10),
                             Expanded(
                               child: _actionTile(
-                                icon: Icons.history,
-                                color: Colors.teal,
+                                icon: Icons.history_rounded,
+                                color: AppTheme.muridRoleColor,
                                 label: 'Riwayat',
                                 onTap: () {
                                   Navigator.push(
                                     context,
                                     MaterialPageRoute(
                                       builder: (_) =>
-                                          const RiwayatAbsensiPage(),
+                                          const RiwayatAbsensiScreen(),
                                     ),
                                   );
                                 },
@@ -585,12 +536,8 @@ class _DashboardMuridPageState extends State<DashboardMuridPage> {
                             ),
                           ],
                         ),
-                        const SizedBox(height: 16),
+                        const SizedBox(height: 14),
                         Card(
-                          elevation: 2,
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(12),
-                          ),
                           child: Padding(
                             padding: const EdgeInsets.all(16.0),
                             child: Column(
@@ -600,35 +547,52 @@ class _DashboardMuridPageState extends State<DashboardMuridPage> {
                                   'Rekap Bulan ${DateFormat('MMMM yyyy', 'id_ID').format(WibTimeUtils.nowWib())}',
                                   style: const TextStyle(
                                     fontSize: 16,
-                                    fontWeight: FontWeight.bold,
+                                    fontWeight: FontWeight.w700,
                                   ),
                                 ),
-                                const SizedBox(height: 12),
-                                Wrap(
-                                  spacing: 8,
-                                  runSpacing: 8,
+                                const SizedBox(height: 14),
+                                Row(
+                                  mainAxisAlignment:
+                                      MainAxisAlignment.spaceAround,
                                   children: [
-                                    _rekapChip('Hadir', _hadirCount, 'hadir'),
-                                    _rekapChip(
-                                      'Terlambat',
-                                      _terlambatCount,
-                                      'terlambat',
+                                    StatMetricItem(
+                                      label: 'Hadir',
+                                      count: '$_hadirCount',
+                                      color:
+                                          AttendanceUiUtils.statusColor('hadir'),
                                     ),
-                                    _rekapChip('Izin', _izinCount, 'izin'),
-                                    _rekapChip('Sakit', _sakitCount, 'sakit'),
-                                    _rekapChip('Alpha', _alphaCount, 'alpha'),
+                                    StatMetricItem(
+                                      label: 'Telat',
+                                      count: '$_terlambatCount',
+                                      color: AttendanceUiUtils.statusColor(
+                                          'terlambat'),
+                                    ),
+                                    StatMetricItem(
+                                      label: 'Izin',
+                                      count: '$_izinCount',
+                                      color:
+                                          AttendanceUiUtils.statusColor('izin'),
+                                    ),
+                                    StatMetricItem(
+                                      label: 'Sakit',
+                                      count: '$_sakitCount',
+                                      color:
+                                          AttendanceUiUtils.statusColor('sakit'),
+                                    ),
+                                    StatMetricItem(
+                                      label: 'Alpha',
+                                      count: '$_alphaCount',
+                                      color:
+                                          AttendanceUiUtils.statusColor('alpha'),
+                                    ),
                                   ],
                                 ),
                               ],
                             ),
                           ),
                         ),
-                        const SizedBox(height: 16),
+                        const SizedBox(height: 14),
                         Card(
-                          elevation: 2,
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(12),
-                          ),
                           child: Padding(
                             padding: const EdgeInsets.all(16.0),
                             child: Column(
@@ -642,7 +606,7 @@ class _DashboardMuridPageState extends State<DashboardMuridPage> {
                                       'Riwayat Terbaru',
                                       style: TextStyle(
                                         fontSize: 16,
-                                        fontWeight: FontWeight.bold,
+                                        fontWeight: FontWeight.w700,
                                       ),
                                     ),
                                     TextButton(
@@ -651,7 +615,7 @@ class _DashboardMuridPageState extends State<DashboardMuridPage> {
                                           context,
                                           MaterialPageRoute(
                                             builder: (_) =>
-                                                const RiwayatAbsensiPage(),
+                                                const RiwayatAbsensiScreen(),
                                           ),
                                         );
                                       },
@@ -660,11 +624,16 @@ class _DashboardMuridPageState extends State<DashboardMuridPage> {
                                   ],
                                 ),
                                 if (_riwayatTerbaru.isEmpty)
-                                  const Padding(
-                                    padding: EdgeInsets.symmetric(vertical: 12),
+                                  Padding(
+                                    padding: const EdgeInsets.symmetric(
+                                        vertical: 12),
                                     child: Text(
                                       'Belum ada riwayat absensi bulan ini.',
-                                      style: TextStyle(color: Colors.grey),
+                                      style: TextStyle(
+                                        color: Theme.of(context)
+                                            .colorScheme
+                                            .onSurfaceVariant,
+                                      ),
                                     ),
                                   )
                                 else
@@ -684,7 +653,7 @@ class _DashboardMuridPageState extends State<DashboardMuridPage> {
                                       contentPadding: EdgeInsets.zero,
                                       leading: CircleAvatar(
                                         backgroundColor:
-                                            col.withValues(alpha: 0.15),
+                                            col.withValues(alpha: 0.14),
                                         child: Text(
                                           AttendanceUiUtils.shortCode(st),
                                           style: TextStyle(
@@ -715,6 +684,46 @@ class _DashboardMuridPageState extends State<DashboardMuridPage> {
     );
   }
 
+  Widget _buildHeroCard() {
+    return Container(
+      padding: const EdgeInsets.all(18),
+      decoration: BoxDecoration(
+        gradient: AppTheme.heroGradient,
+        borderRadius: BorderRadius.circular(18),
+      ),
+      child: Row(
+        children: [
+          const AppLogoBadge(size: 58, padding: 8, borderRadius: 16),
+          const SizedBox(width: 14),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  _userName,
+                  style: const TextStyle(
+                    fontSize: 18,
+                    fontWeight: FontWeight.w800,
+                    color: Colors.white,
+                  ),
+                  overflow: TextOverflow.ellipsis,
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  'NIS $_userNis • Kelas $_kelas',
+                  style: TextStyle(
+                    fontSize: 13,
+                    color: Colors.white.withValues(alpha: 0.88),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
   Widget _actionTile({
     required IconData icon,
     required Color color,
@@ -722,11 +731,9 @@ class _DashboardMuridPageState extends State<DashboardMuridPage> {
     required VoidCallback onTap,
   }) {
     return Card(
-      elevation: 2,
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
       child: InkWell(
         onTap: onTap,
-        borderRadius: BorderRadius.circular(12),
+        borderRadius: BorderRadius.circular(16),
         child: Padding(
           padding: const EdgeInsets.symmetric(vertical: 14, horizontal: 8),
           child: Column(
@@ -737,33 +744,13 @@ class _DashboardMuridPageState extends State<DashboardMuridPage> {
                 label,
                 style: TextStyle(
                   fontSize: 12,
-                  fontWeight: FontWeight.w600,
+                  fontWeight: FontWeight.w700,
                   color: color,
                 ),
                 textAlign: TextAlign.center,
               ),
             ],
           ),
-        ),
-      ),
-    );
-  }
-
-  Widget _rekapChip(String label, int count, String rawStatus) {
-    final color = AttendanceUiUtils.statusColor(rawStatus);
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-      decoration: BoxDecoration(
-        color: color.withValues(alpha: 0.1),
-        borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: color.withValues(alpha: 0.3)),
-      ),
-      child: Text(
-        '$label: $count',
-        style: TextStyle(
-          color: color,
-          fontWeight: FontWeight.w600,
-          fontSize: 13,
         ),
       ),
     );

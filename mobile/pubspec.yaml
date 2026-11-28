@@ -1,5 +1,5 @@
 name: flutter_absensi
-description: "A new Flutter project."
+description: "Aplikasi Absensi Digital SMK Negeri 11 Bandung"
 publish_to: 'none'
 version: 1.0.0+1
 
@@ -24,16 +24,10 @@ dependencies:
 dev_dependencies:
   flutter_test:
     sdk: flutter
-  flutter_lints: ^3.0.0 # Versi lints diperbarui
+  flutter_lints: ^3.0.0
 
 flutter:
   uses-material-design: true
 
   assets:
     - assets/logo11.png
-    - assets/michael.png
-    - assets/absen-icon.png
-    - assets/barcode.png
-    - assets/beranda.png
-    - assets/guru.png
-

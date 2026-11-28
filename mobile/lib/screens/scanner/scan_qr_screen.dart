@@ -1,18 +1,19 @@
 import 'package:flutter/material.dart';
 import 'package:mobile_scanner/mobile_scanner.dart';
 
-import '../services/api_service.dart';
-import '../utils/error_handler.dart';
-import 'notifikasi_absen_page.dart';
+import '../../services/api_service.dart';
+import '../../theme/app_theme.dart';
+import '../../utils/error_handler.dart';
+import 'scan_success_screen.dart';
 
-class ScanQRPage extends StatefulWidget {
-  const ScanQRPage({super.key});
+class ScanQrScreen extends StatefulWidget {
+  const ScanQrScreen({super.key});
 
   @override
-  State<ScanQRPage> createState() => _ScanQRPageState();
+  State<ScanQrScreen> createState() => _ScanQrScreenState();
 }
 
-class _ScanQRPageState extends State<ScanQRPage> {
+class _ScanQrScreenState extends State<ScanQrScreen> {
   final MobileScannerController controller = MobileScannerController();
   bool isProcessing = false;
   bool isTorchOn = false;
@@ -28,9 +29,7 @@ class _ScanQRPageState extends State<ScanQRPage> {
     setState(() => isProcessing = false);
     try {
       await controller.start();
-    } catch (_) {
-      // Ignore if controller already active or disposed during route transition.
-    }
+    } catch (_) {}
   }
 
   Future<void> _onDetect(BarcodeCapture capture) async {
@@ -45,28 +44,7 @@ class _ScanQRPageState extends State<ScanQRPage> {
     } catch (_) {}
 
     if (!mounted) return;
-    showDialog<void>(
-      context: context,
-      barrierDismissible: false,
-      builder: (_) => const Dialog(
-        backgroundColor: Colors.transparent,
-        child: Center(
-          child: Card(
-            child: Padding(
-              padding: EdgeInsets.all(20),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  CircularProgressIndicator(),
-                  SizedBox(height: 12),
-                  Text('Memproses absensi...'),
-                ],
-              ),
-            ),
-          ),
-        ),
-      ),
-    );
+    ErrorHandler.showLoadingDialog(context, 'Memproses absensi...');
 
     try {
       final result = await ApiService().scanQrCode(rawCode);
@@ -88,7 +66,7 @@ class _ScanQRPageState extends State<ScanQRPage> {
         await Navigator.push(
           context,
           MaterialPageRoute(
-            builder: (_) => NotifikasiAbsenPage(
+            builder: (_) => ScanSuccessScreen(
               studentName: muridName,
               status: status,
               waktu: waktu,
@@ -116,9 +94,7 @@ class _ScanQRPageState extends State<ScanQRPage> {
   Future<void> _toggleFlash() async {
     try {
       await controller.toggleTorch();
-      if (mounted) {
-        setState(() => isTorchOn = !isTorchOn);
-      }
+      if (mounted) setState(() => isTorchOn = !isTorchOn);
     } catch (e) {
       if (mounted) {
         ErrorHandler.showErrorSnackBar(
@@ -144,10 +120,10 @@ class _ScanQRPageState extends State<ScanQRPage> {
 
   @override
   Widget build(BuildContext context) {
+    final muted = Theme.of(context).colorScheme.onSurfaceVariant;
     return Scaffold(
       appBar: AppBar(
         title: const Text('Scan QR Code Absen'),
-        backgroundColor: const Color(0xFF508eeb),
         actions: [
           IconButton(
             icon: Icon(isTorchOn ? Icons.flash_on : Icons.flash_off),
@@ -175,26 +151,20 @@ class _ScanQRPageState extends State<ScanQRPage> {
                       child: Column(
                         mainAxisAlignment: MainAxisAlignment.center,
                         children: [
-                          const Icon(
+                          Icon(
                             Icons.camera_alt_outlined,
                             size: 64,
-                            color: Colors.grey,
+                            color: muted,
                           ),
                           const SizedBox(height: 16),
                           Text(
                             'Kamera tidak dapat diakses',
-                            style: TextStyle(
-                              fontSize: 16,
-                              color: Colors.grey[600],
-                            ),
+                            style: TextStyle(fontSize: 16, color: muted),
                           ),
                           const SizedBox(height: 8),
                           Text(
                             'Pastikan izin kamera sudah diberikan',
-                            style: TextStyle(
-                              fontSize: 14,
-                              color: Colors.grey[500],
-                            ),
+                            style: TextStyle(fontSize: 13, color: muted),
                           ),
                         ],
                       ),
@@ -207,16 +177,16 @@ class _ScanQRPageState extends State<ScanQRPage> {
                     height: 250,
                     decoration: BoxDecoration(
                       border: Border.all(
-                        color: const Color(0xFF508eeb),
+                        color: AppTheme.primaryBright,
                         width: 3,
                       ),
-                      borderRadius: BorderRadius.circular(12),
+                      borderRadius: BorderRadius.circular(16),
                     ),
                     child: isProcessing
                         ? Container(
                             decoration: BoxDecoration(
                               color: Colors.black.withValues(alpha: 0.5),
-                              borderRadius: BorderRadius.circular(9),
+                              borderRadius: BorderRadius.circular(13),
                             ),
                             child: const Center(
                               child: CircularProgressIndicator(
@@ -230,47 +200,37 @@ class _ScanQRPageState extends State<ScanQRPage> {
               ],
             ),
           ),
-          Expanded(
-            flex: 1,
-            child: Container(
-              padding: const EdgeInsets.all(16),
-              decoration: BoxDecoration(
-                color: Colors.white,
-                boxShadow: [
-                  BoxShadow(
-                    color: Colors.grey.withValues(alpha: 0.2),
-                    spreadRadius: 1,
-                    blurRadius: 5,
-                    offset: const Offset(0, -2),
-                  ),
-                ],
-              ),
-              child: const Column(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      Icon(Icons.qr_code_scanner, color: Color(0xFF508eeb)),
-                      SizedBox(width: 8),
-                      Text(
-                        'Arahkan kamera ke QR Code siswa',
-                        style: TextStyle(
-                          fontSize: 16,
-                          fontWeight: FontWeight.w600,
-                          color: Colors.black87,
-                        ),
+          Container(
+            width: double.infinity,
+            padding: const EdgeInsets.all(20),
+            color: Theme.of(context).cardColor,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    Icon(
+                      Icons.qr_code_scanner,
+                      color: Theme.of(context).colorScheme.primary,
+                    ),
+                    const SizedBox(width: 8),
+                    const Text(
+                      'Arahkan kamera ke QR Code siswa',
+                      style: TextStyle(
+                        fontSize: 15,
+                        fontWeight: FontWeight.w700,
                       ),
-                    ],
-                  ),
-                  SizedBox(height: 6),
-                  Text(
-                    'Pastikan QR Code berada di dalam kotak pemindaian',
-                    style: TextStyle(fontSize: 12, color: Colors.grey),
-                    textAlign: TextAlign.center,
-                  ),
-                ],
-              ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  'Pastikan QR Code berada di dalam kotak pemindaian',
+                  style: TextStyle(fontSize: 12, color: muted),
+                  textAlign: TextAlign.center,
+                ),
+              ],
             ),
           ),
         ],

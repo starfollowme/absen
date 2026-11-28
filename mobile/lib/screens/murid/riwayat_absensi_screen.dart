@@ -2,19 +2,19 @@ import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 
-import '../config/api_config.dart';
-import '../services/api_service.dart';
-import '../utils/attendance_ui_utils.dart';
-import '../utils/wib_time_utils.dart';
+import '../../config/api_config.dart';
+import '../../services/api_service.dart';
+import '../../utils/attendance_ui_utils.dart';
+import '../../utils/wib_time_utils.dart';
 
-class RiwayatAbsensiPage extends StatefulWidget {
-  const RiwayatAbsensiPage({super.key});
+class RiwayatAbsensiScreen extends StatefulWidget {
+  const RiwayatAbsensiScreen({super.key});
 
   @override
-  State<RiwayatAbsensiPage> createState() => _RiwayatAbsensiPageState();
+  State<RiwayatAbsensiScreen> createState() => _RiwayatAbsensiScreenState();
 }
 
-class _RiwayatAbsensiPageState extends State<RiwayatAbsensiPage> {
+class _RiwayatAbsensiScreenState extends State<RiwayatAbsensiScreen> {
   final _scrollController = ScrollController();
 
   late int _bulan;
@@ -100,14 +100,10 @@ class _RiwayatAbsensiPageState extends State<RiwayatAbsensiPage> {
         }
 
         setState(() {
-          if (reset) {
-            _items.clear();
-          }
+          if (reset) _items.clear();
           _items.addAll(pageItems);
           _hasMore = currentPage < lastPage;
-          if (_hasMore) {
-            _page = currentPage + 1;
-          }
+          if (_hasMore) _page = currentPage + 1;
         });
       } else {
         setState(() {
@@ -136,19 +132,17 @@ class _RiwayatAbsensiPageState extends State<RiwayatAbsensiPage> {
     final fullUrl = ApiConfig.getImageUrl(buktiUrl);
     showDialog<void>(
       context: context,
-      builder: (_) => Dialog(
+      builder: (dialogCtx) => Dialog(
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
             AppBar(
               title: const Text('Bukti Absensi'),
-              backgroundColor: const Color(0xFF508eeb),
-              foregroundColor: Colors.white,
               automaticallyImplyLeading: false,
               actions: [
                 IconButton(
                   icon: const Icon(Icons.close),
-                  onPressed: () => Navigator.of(context).pop(),
+                  onPressed: () => Navigator.of(dialogCtx).pop(),
                 ),
               ],
             ),
@@ -177,7 +171,9 @@ class _RiwayatAbsensiPageState extends State<RiwayatAbsensiPage> {
   void _showDetailDialog(dynamic item) {
     if (item is! Map) return;
     final tanggal = item['tanggal']?.toString() ?? '-';
-    final waktu = WibTimeUtils.formatJam(item['waktu'] ?? item['waktu_absen'] ?? item['jam_datang']);
+    final waktu = WibTimeUtils.formatJam(
+      item['waktu'] ?? item['waktu_absen'] ?? item['jam_datang'],
+    );
     final status = AttendanceUiUtils.normalizeLabel(item['status']?.toString());
     final ket = item['keterangan']?.toString() ?? '';
     final buktiUrl = item['bukti_url']?.toString();
@@ -255,7 +251,6 @@ class _RiwayatAbsensiPageState extends State<RiwayatAbsensiPage> {
     return Scaffold(
       appBar: AppBar(
         title: const Text('Riwayat Absensi'),
-        backgroundColor: const Color(0xFF508eeb),
         actions: [
           IconButton(
             icon: const Icon(Icons.refresh),
@@ -385,9 +380,12 @@ class _RiwayatAbsensiPageState extends State<RiwayatAbsensiPage> {
                                       ),
                                     ),
                                   ),
-                                  title: Text(WibTimeUtils.formatTanggal(tanggal)),
+                                  title: Text(
+                                    WibTimeUtils.formatTanggal(tanggal),
+                                  ),
                                   subtitle: Column(
-                                    crossAxisAlignment: CrossAxisAlignment.start,
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
                                     children: [
                                       Text(
                                         'Status: $statusLabel • Jam: ${waktu == '-' ? '-' : '$waktu WIB'}',
