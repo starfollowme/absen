@@ -3,14 +3,17 @@
 namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
+use App\Models\Guru;
+use App\Models\Kelas;
 use App\Models\TahunAjaran;
 use App\Models\WaliKelasAssignment;
 use App\Services\HibernationService;
+use Exception;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Validator;
 use Illuminate\Support\Facades\Log;
-use Exception;
+use Illuminate\Support\Facades\Validator;
+use Illuminate\Validation\Rule;
 
 class TahunAjaranController extends Controller
 {
@@ -150,23 +153,27 @@ class TahunAjaranController extends Controller
     public function show($id)
     {
         $tahunAjaran = TahunAjaran::with([
-            'kelas.waliKelas.user', // Memuat relasi user dari waliKelas
+            'kelas.activeWaliKelasAssignment.guru',
             'murid.kelas',
-            'waliKelasAssignments.user',
-            'waliKelasAssignments.kelas'
+            'waliKelasAssignments.guru',
+            'waliKelasAssignments.kelas',
         ])->findOrFail($id);
+
+        $previousYear = TahunAjaran::where('tahun_mulai', '<', $tahunAjaran->tahun_mulai)
+            ->orderBy('tahun_mulai', 'desc')
+            ->first();
 
         $statistics = [
             'total_kelas' => $tahunAjaran->kelas()->count(),
             'total_kelas_aktif' => $tahunAjaran->kelas()->where('is_hibernated', false)->count(),
             'total_murid' => $tahunAjaran->murid()->count(),
-            'total_murid_aktif' => $tahunAjaran->murid()->where('is_hibernated', false)->count(),
+            'total_murid_aktif' => $tahunAjaran->murid()->active()->count(),
             'total_guru' => $tahunAjaran->waliKelasAssignments()->distinct('guru_id')->count('guru_id'),
-            'total_guru_aktif' => $tahunAjaran->waliKelasAssignments()->where('is_active', true)->distinct('guru_id')->count('guru_id'),
-            'total_absensi' => $tahunAjaran->absensi()->count()
+            'total_guru_aktif' => $tahunAjaran->waliKelasAssignments()->active()->distinct('guru_id')->count('guru_id'),
+            'total_absensi' => $tahunAjaran->absensi()->count(),
         ];
 
-        return view('admin.tahun-ajaran.show', compact('tahunAjaran', 'statistics'));
+        return view('admin.tahun-ajaran.show', compact('tahunAjaran', 'statistics', 'previousYear'));
     }
 
     /**
@@ -321,30 +328,77 @@ class TahunAjaranController extends Controller
     }
 
     /**
+     * Petakan setiap kelas_id tahun sebelumnya ke kelas padanan di tahun ajaran target.
+     *
+     * @return array<int, int>
+     */
+    private function buildSuggestedClassMap($previousAssignments, $targetClasses): array
+    {
+        $suggestedClassMap = [];
+
+        foreach ($previousAssignments->flatten() as $assignment) {
+            $oldKelas = $assignment->kelas;
+            if (! $oldKelas || isset($suggestedClassMap[$oldKelas->id])) {
+                continue;
+            }
+
+            $oldTingkat = (string) $oldKelas->tingkat;
+            $oldJurusan = trim((string) ($oldKelas->jurusan ?? ''));
+            $oldNama = trim((string) $oldKelas->nama_kelas);
+
+            $matched = $targetClasses->first(function (Kelas $target) use ($oldTingkat, $oldJurusan, $oldNama): bool {
+                return (string) $target->tingkat === $oldTingkat
+                    && trim((string) ($target->jurusan ?? '')) === $oldJurusan
+                    && trim((string) $target->nama_kelas) === $oldNama;
+            }) ?? $targetClasses->first(function (Kelas $target) use ($oldTingkat, $oldNama): bool {
+                return (string) $target->tingkat === $oldTingkat
+                    && trim((string) $target->nama_kelas) === $oldNama;
+            });
+
+            if ($matched) {
+                $suggestedClassMap[$oldKelas->id] = $matched->id;
+            }
+        }
+
+        return $suggestedClassMap;
+    }
+
+    /**
      * Menampilkan form untuk migrasi data guru.
      */
     public function migrateTeachers($id)
     {
         $tahunAjaran = TahunAjaran::findOrFail($id);
         $previousYear = TahunAjaran::where('tahun_mulai', '<', $tahunAjaran->tahun_mulai)
-                                  ->orderBy('tahun_mulai', 'desc')
-                                  ->first();
+            ->orderBy('tahun_mulai', 'desc')
+            ->first();
 
-        if (!$previousYear) {
+        if (! $previousYear) {
             return redirect()->back()
-                           ->with('warning', 'Tidak ada tahun ajaran sebelumnya untuk migrasi.');
+                ->with('warning', 'Tidak ada tahun ajaran sebelumnya untuk migrasi.');
         }
 
-        // Ambil semua assignment dari tahun sebelumnya
+        // Ambil semua assignment aktif dari tahun sebelumnya (meski sudah dihibernasi)
         $previousAssignments = WaliKelasAssignment::where('tahun_ajaran_id', $previousYear->id)
-                                                  ->with(['user', 'kelas'])
-                                                  ->get()
-                                                  ->groupBy('guru_id'); // Grupkan berdasarkan guru_id
+            ->where('is_active', true)
+            ->with(['guru', 'kelas'])
+            ->get()
+            ->filter(fn (WaliKelasAssignment $assignment): bool => $assignment->guru !== null)
+            ->groupBy('guru_id');
+
+        $targetClasses = Kelas::where('tahun_ajaran_id', $tahunAjaran->id)
+            ->orderBy('tingkat')
+            ->orderBy('nama_kelas')
+            ->get();
+
+        $suggestedClassMap = $this->buildSuggestedClassMap($previousAssignments, $targetClasses);
 
         return view('admin.tahun-ajaran.migrate-teachers', compact(
             'tahunAjaran',
             'previousYear',
-            'previousAssignments'
+            'previousAssignments',
+            'targetClasses',
+            'suggestedClassMap'
         ));
     }
 
@@ -353,78 +407,161 @@ class TahunAjaranController extends Controller
      */
     public function processMigrateTeachers(Request $request, $id)
     {
+        $tahunAjaran = TahunAjaran::findOrFail($id);
+
         $validator = Validator::make($request->all(), [
-            'teacher_assignments' => 'required|array',
-            'teacher_assignments.*.guru_id' => 'required|exists:gurus,id',
-            'teacher_assignments.*.class_ids' => 'required|array|min:1',
-            'teacher_assignments.*.class_ids.*' => 'required|exists:kelas,id'
+            'teacher_assignments' => ['required', 'array', 'min:1'],
+            'teacher_assignments.*.guru_id' => ['required', 'integer', 'exists:gurus,id'],
+            'teacher_assignments.*.class_ids' => ['nullable', 'array'],
+            'teacher_assignments.*.class_ids.*' => [
+                'required',
+                'integer',
+                Rule::exists('kelas', 'id')->where('tahun_ajaran_id', $tahunAjaran->id),
+            ],
         ]);
 
         if ($validator->fails()) {
             return redirect()->back()
-                           ->withErrors($validator)
-                           ->withInput();
+                ->withErrors($validator)
+                ->withInput();
+        }
+
+        $validated = $validator->validated();
+        $teacherAssignments = $validated['teacher_assignments'];
+
+        $hasAnySelectedClass = collect($teacherAssignments)
+            ->contains(fn (array $item): bool => ! empty($item['class_ids']));
+
+        if (! $hasAnySelectedClass) {
+            return redirect()->back()
+                ->with('warning', 'Tidak ada kelas yang dipilih untuk dimigrasikan.')
+                ->withInput();
         }
 
         try {
             DB::beginTransaction();
 
-            $tahunAjaran = TahunAjaran::findOrFail($id);
-            $successCount = 0;
-            $errorCount = 0;
+            $guruMap = Guru::whereIn('id', collect($teacherAssignments)->pluck('guru_id')->unique())->get()->keyBy('id');
+            $kelasIds = collect($teacherAssignments)->pluck('class_ids')->flatten()->filter()->unique();
+            $kelasMap = Kelas::where('tahun_ajaran_id', $tahunAjaran->id)->whereIn('id', $kelasIds)->get()->keyBy('id');
 
-            foreach ($request->teacher_assignments as $assignment) {
-                try {
-                    $guruId = $assignment['guru_id'];
-                    $classIds = $assignment['class_ids'];
+            $processedTeachers = 0;
+            $migratedAssignments = 0;
+            $alreadyActiveAssignments = 0;
+            $skippedMessages = [];
 
-                    // Buat assignment baru untuk setiap kelas yang dipilih
-                    foreach ($classIds as $kelasId) {
-                        WaliKelasAssignment::updateOrCreate(
-                            [
-                                'guru_id' => $guruId,
-                                'kelas_id' => $kelasId,
-                                'tahun_ajaran_id' => $tahunAjaran->id,
-                            ],
-                            [
-                                'is_active' => true,
-                                'is_hibernated' => false,
-                                'notes' => 'Dimigrasikan secara manual pada ' . now()
-                            ]
-                        );
+            foreach ($teacherAssignments as $assignment) {
+                $guruId = (int) $assignment['guru_id'];
+                $classIds = array_values(array_unique(array_map('intval', $assignment['class_ids'] ?? [])));
+
+                if ($classIds === []) {
+                    continue;
+                }
+
+                $guru = $guruMap->get($guruId);
+                $guruLabel = $guru ? $guru->nama : "Guru #{$guruId}";
+                $teacherMigrated = false;
+
+                foreach ($classIds as $kelasId) {
+                    $kelas = $kelasMap->get($kelasId);
+                    $kelasLabel = $kelas ? $kelas->nama_kelas : "Kelas #{$kelasId}";
+
+                    $existingAssignment = WaliKelasAssignment::where('guru_id', $guruId)
+                        ->where('kelas_id', $kelasId)
+                        ->where('tahun_ajaran_id', $tahunAjaran->id)
+                        ->first();
+
+                    if ($existingAssignment && $existingAssignment->is_active && ! $existingAssignment->is_hibernated) {
+                        $alreadyActiveAssignments++;
+                        continue;
                     }
-                    $successCount++;
 
-                } catch (Exception $e) {
-                    $errorCount++;
-                    Log::warning('Gagal memigrasikan assignment guru', [
-                        'guru_id' => $assignment['guru_id'] ?? null,
-                        'error' => $e->getMessage()
-                    ]);
+                    $otherActiveAssignment = WaliKelasAssignment::with('guru')
+                        ->where('kelas_id', $kelasId)
+                        ->where('tahun_ajaran_id', $tahunAjaran->id)
+                        ->where('is_active', true)
+                        ->where('is_hibernated', false)
+                        ->where('guru_id', '!=', $guruId)
+                        ->first();
+
+                    if ($otherActiveAssignment) {
+                        $holderName = $otherActiveAssignment->guru?->nama ?? "Guru #{$otherActiveAssignment->guru_id}";
+                        $skippedMessages[] = "Kelas {$kelasLabel} sudah diampu oleh {$holderName}.";
+                        continue;
+                    }
+
+                    $activeClassCount = WaliKelasAssignment::getActiveClassCount($guruId, $tahunAjaran->id);
+                    if ($activeClassCount >= WaliKelasAssignment::MAX_CLASSES_PER_TEACHER) {
+                        $skippedMessages[] = "{$guruLabel} sudah mencapai batas maksimal ".WaliKelasAssignment::MAX_CLASSES_PER_TEACHER.' kelas.';
+                        continue;
+                    }
+
+                    if ($existingAssignment) {
+                        $existingAssignment->update([
+                            'is_active' => true,
+                            'is_hibernated' => false,
+                            'activated_at' => now(),
+                            'hibernated_at' => null,
+                            'notes' => 'Dimigrasikan secara manual pada '.now(),
+                        ]);
+                    } else {
+                        WaliKelasAssignment::create([
+                            'guru_id' => $guruId,
+                            'kelas_id' => $kelasId,
+                            'tahun_ajaran_id' => $tahunAjaran->id,
+                            'is_active' => true,
+                            'is_hibernated' => false,
+                            'notes' => 'Dimigrasikan secara manual pada '.now(),
+                        ]);
+                    }
+
+                    $migratedAssignments++;
+                    $teacherMigrated = true;
+                }
+
+                if ($teacherMigrated) {
+                    $processedTeachers++;
                 }
             }
 
             DB::commit();
 
-            $message = "Migrasi selesai: {$successCount} guru berhasil diproses.";
-            if ($errorCount > 0) {
-                $message .= " {$errorCount} guru gagal diproses.";
+            if ($migratedAssignments === 0 && $alreadyActiveAssignments === 0 && $skippedMessages !== []) {
+                return redirect()->route('admin.tahun-ajaran.show', $tahunAjaran->id)
+                    ->with('error', 'Migrasi gagal: '.implode(' | ', array_unique($skippedMessages)));
             }
 
-            return redirect()->route('admin.tahun-ajaran.show', $id)
-                           ->with('success', $message);
+            if ($migratedAssignments === 0 && $alreadyActiveAssignments > 0) {
+                $redirect = redirect()->route('admin.tahun-ajaran.show', $tahunAjaran->id)
+                    ->with('success', 'Penugasan wali kelas yang dipilih sudah aktif.');
 
+                if ($skippedMessages !== []) {
+                    $redirect->with('warning', 'Sebagian penugasan dilewati: '.implode(' | ', array_unique($skippedMessages)));
+                }
+
+                return $redirect;
+            }
+
+            $message = "Migrasi selesai: {$processedTeachers} guru ({$migratedAssignments} penugasan kelas) berhasil diproses.";
+            $redirect = redirect()->route('admin.tahun-ajaran.show', $tahunAjaran->id)
+                ->with('success', $message);
+
+            if ($skippedMessages !== []) {
+                $redirect->with('warning', 'Sebagian penugasan dilewati: '.implode(' | ', array_unique($skippedMessages)));
+            }
+
+            return $redirect;
         } catch (Exception $e) {
             DB::rollback();
 
             Log::error('Gagal memproses migrasi guru', [
                 'tahun_ajaran_id' => $id,
-                'error' => $e->getMessage()
+                'error' => $e->getMessage(),
             ]);
 
             return redirect()->back()
-                           ->with('error', 'Terjadi kesalahan saat migrasi: ' . $e->getMessage())
-                           ->withInput();
+                ->with('error', 'Terjadi kesalahan saat migrasi: '.$e->getMessage())
+                ->withInput();
         }
     }
 
@@ -458,7 +595,7 @@ class TahunAjaranController extends Controller
     public function setActive(Request $request)
     {
         $validator = Validator::make($request->all(), [
-            'tahun_ajaran_id' => 'required|exists:tahun_ajarans,id'
+            'tahun_ajaran_id' => 'required|exists:tahun_ajaran,id'
         ]);
 
         if ($validator->fails()) {

@@ -132,7 +132,7 @@ class TahunAjaran extends Model
      */
     public function isCurrent()
     {
-        $currentYear = Carbon::now()->year;
+        $currentYear = Carbon::now('Asia/Jakarta')->year;
         return $currentYear >= $this->tahun_mulai && $currentYear <= $this->tahun_selesai;
     }
     
@@ -145,7 +145,7 @@ class TahunAjaran extends Model
             return 'Aktif';
         }
         
-        $currentYear = Carbon::now()->year;
+        $currentYear = Carbon::now('Asia/Jakarta')->year;
         if ($currentYear < $this->tahun_mulai) {
             return 'Akan Datang';
         } elseif ($currentYear > $this->tahun_selesai) {
