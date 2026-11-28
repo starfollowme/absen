@@ -44,20 +44,18 @@ class MuridAuthController extends Controller
         }
         
         // Verifikasi password murid langsung dari tabel murid
-        $passwordOk = false;
-        if (!empty($murid->password)) {
-            $passwordOk = Hash::check($request->password, $murid->password);
-        }
-        // Fallback yang umum digunakan: password sama dengan NIS atau 'murid123'
-        if (!$passwordOk) {
-            $passwordOk = ($request->password === $nisValue) || ($request->password === 'murid123');
-        }
-
-        if (!$passwordOk) {
+        if (empty($murid->password) || !Hash::check($request->password, $murid->password)) {
             return response()->json([
                 'success' => false,
                 'message' => 'Password salah.',
             ], 401);
+        }
+
+        if (($murid->status ?? 'aktif') !== 'aktif' || $murid->is_hibernated) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Akun siswa tidak aktif atau sudah lulus.',
+            ], 403);
         }
 
         // Hapus token lama jika ada (token bertipe Murid)
@@ -209,7 +207,7 @@ class MuridAuthController extends Controller
         }
 
         // Check current password
-        if (!Hash::check($request->current_password, $murid->password)) {
+        if (empty($murid->password) || !Hash::check($request->current_password, $murid->password)) {
             return response()->json([
                 'success' => false,
                 'message' => 'Password saat ini tidak sesuai'

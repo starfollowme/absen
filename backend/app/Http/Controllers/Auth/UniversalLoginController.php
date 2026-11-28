@@ -47,7 +47,7 @@ class UniversalLoginController extends Controller
 
         // Coba login sebagai Admin (menggunakan NIP)
         $admin = Admin::where('nip', $identifier)->first();
-        if ($admin && Hash::check($password, $admin->password)) {
+        if ($admin && !empty($admin->password) && Hash::check($password, $admin->password)) {
             Auth::guard('admin')->login($admin, $request->filled('remember'));
             $request->session()->regenerate();
             
@@ -65,7 +65,7 @@ class UniversalLoginController extends Controller
 
         // Coba login sebagai Guru (menggunakan NIP)
         $guru = Guru::where('nip', $identifier)->first();
-        if ($guru && Hash::check($password, $guru->password)) {
+        if ($guru && !empty($guru->password) && Hash::check($password, $guru->password)) {
             Auth::guard('guru')->login($guru, $request->filled('remember'));
             $request->session()->regenerate();
             return redirect()->route('guru.dashboard');
@@ -73,7 +73,13 @@ class UniversalLoginController extends Controller
 
         // Coba login sebagai Murid (menggunakan NIS sebagai identifier)
         $murid = Murid::where('nis', $identifier)->first();
-        if ($murid && Hash::check($password, $murid->password)) {
+        if ($murid && !empty($murid->password) && Hash::check($password, $murid->password)) {
+            if (($murid->status ?? 'aktif') !== 'aktif' || $murid->is_hibernated) {
+                throw ValidationException::withMessages([
+                    'nip' => 'Akun siswa tidak aktif atau sudah lulus.',
+                ]);
+            }
+
             Auth::guard('murid')->login($murid, $request->filled('remember'));
             $request->session()->regenerate();
             return redirect()->route('murid.dashboard');

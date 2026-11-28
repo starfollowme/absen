@@ -27,8 +27,8 @@ class WalikelasAuthController extends Controller
             // Cari guru berdasarkan NIP
             $guru = Guru::where('nip', $request->nip)->first();
 
-            // Verifikasi password (hash), fallback 'guru123' untuk data seeder/demo
-            if (!$guru || !(Hash::check($request->password, $guru->password) || $request->password === 'guru123')) {
+            // Verifikasi password hash
+            if (!$guru || empty($guru->password) || !Hash::check($request->password, $guru->password)) {
                 return response()->json([
                     'success' => false,
                     'message' => 'NIP atau password salah'
@@ -155,7 +155,7 @@ class WalikelasAuthController extends Controller
         }
 
         // Check current password
-        if (!Hash::check($request->current_password, $user->password)) {
+        if (empty($user->password) || !Hash::check($request->current_password, $user->password)) {
             return response()->json([
                 'success' => false,
                 'message' => 'Password saat ini tidak sesuai'

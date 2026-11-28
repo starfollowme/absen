@@ -35,7 +35,7 @@ class AuthController extends Controller
 
         // Coba login sebagai Admin (menggunakan NIP)
         $admin = Admin::where('nip', $identifier)->first();
-        if ($admin && Hash::check($password, $admin->password)) {
+        if ($admin && !empty($admin->password) && Hash::check($password, $admin->password)) {
             $user = $admin;
             $userType = 'admin';
             $tokenName = 'admin-token';
@@ -44,7 +44,7 @@ class AuthController extends Controller
         // Coba login sebagai Guru (menggunakan NIP)
         if (!$user) {
             $guru = Guru::where('nip', $identifier)->first();
-            if ($guru && Hash::check($password, $guru->password)) {
+            if ($guru && !empty($guru->password) && Hash::check($password, $guru->password)) {
                 $user = $guru;
                 $userType = $guru->is_wali_kelas ? 'walikelas' : 'guru';
                 $tokenName = $guru->is_wali_kelas ? 'walikelas-token' : 'guru-token';
@@ -54,7 +54,14 @@ class AuthController extends Controller
         // Coba login sebagai Murid (menggunakan NIS sebagai identifier)
         if (!$user) {
             $murid = Murid::where('nis', $identifier)->first();
-            if ($murid && Hash::check($password, $murid->password)) {
+            if ($murid && !empty($murid->password) && Hash::check($password, $murid->password)) {
+                if (($murid->status ?? 'aktif') !== 'aktif' || $murid->is_hibernated) {
+                    return response()->json([
+                        'success' => false,
+                        'message' => 'Akun siswa tidak aktif atau sudah lulus.',
+                    ], 403);
+                }
+
                 $user = $murid;
                 $userType = 'murid';
                 $tokenName = 'murid-token';
@@ -102,38 +109,70 @@ class AuthController extends Controller
 
     /**
      * Get authenticated user data.
-     * @return JsonResponse
      */
-    public function me(): JsonResponse
+    public function me(?Request $request = null): JsonResponse
     {
-        /** @var User $user */
-        $user = Auth::user();
-        
-        // Load roles relationship
-        $user->load('roles');
-        
-        // Get role names safely
-        $roleNames = [];
-        try {
-            if (method_exists($user, 'roleNames')) {
-                $roleNames = $user->roleNames();
-            } else {
-                $roleNames = ['guru'];
-            }
-        } catch (\Exception $e) {
-            // Fallback if roles relationship fails
-            $roleNames = ['guru'];
+        $user = $request?->user() ?? Auth::user();
+
+        if (!$user) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Unauthenticated',
+            ], 401);
         }
-        
+
+        if ($user instanceof Admin) {
+            $user->loadMissing('roles');
+            $roleNames = $user->roleNames();
+            $role = 'admin';
+            $roles = !empty($roleNames) ? $roleNames : ['admin'];
+            $data = [
+                'id' => $user->id,
+                'name' => $user->nama,
+                'nip' => $user->nip,
+                'email' => $user->email ?? null,
+            ];
+        } elseif ($user instanceof Guru) {
+            $role = $user->is_wali_kelas ? 'walikelas' : 'guru';
+            $roles = [$role];
+            $data = [
+                'id' => $user->id,
+                'name' => $user->nama,
+                'nip' => $user->nip,
+                'email' => $user->email ?? null,
+            ];
+        } elseif ($user instanceof Murid) {
+            $role = 'siswa';
+            $roles = ['siswa'];
+            $data = [
+                'id' => $user->id,
+                'name' => $user->nama,
+                'nis' => $user->nis,
+                'kelas_id' => $user->kelas_id,
+                'tahun_ajaran_id' => $user->tahun_ajaran_id,
+            ];
+        } else {
+            if (method_exists($user, 'roles')) {
+                $user->loadMissing('roles');
+            }
+            $roleNames = method_exists($user, 'roleNames') ? $user->roleNames() : [];
+            $role = method_exists($user, 'hasRole') && $user->hasRole('walikelas')
+                ? 'walikelas'
+                : ($roleNames[0] ?? 'guru');
+            $roles = !empty($roleNames) ? $roleNames : [$role];
+            $data = [
+                'id' => $user->id,
+                'name' => $user->name ?? null,
+                'nip' => $user->nip ?? null,
+                'email' => $user->email ?? null,
+            ];
+        }
+
         return response()->json([
             'success' => true,
-            'data' => [
-                'id' => $user->id,
-                'name' => $user->name,
-                'nip' => $user->nip,
-                'email' => $user->email,
-            ],
-            'roles' => $roleNames,
+            'data' => $data,
+            'role' => $role,
+            'roles' => $roles,
         ]);
     }
 
