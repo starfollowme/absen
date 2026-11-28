@@ -3,7 +3,7 @@
 
 @section('content')
 @php
-    $wkUser = Auth::guard('guru')->user() ?? Auth::user();
+    $wkUser = Auth::guard('guru')->user();
     $wkName = $wkUser?->nama ?? $wkUser?->name ?? 'Wali Kelas';
 @endphp
 

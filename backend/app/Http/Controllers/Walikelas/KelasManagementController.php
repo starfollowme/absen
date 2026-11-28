@@ -10,8 +10,11 @@ use App\Models\WaliKelasAssignment;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 use Carbon\Carbon;
+use PhpOffice\PhpSpreadsheet\Cell\DataType;
 use PhpOffice\PhpSpreadsheet\Spreadsheet;
+use PhpOffice\PhpSpreadsheet\Style\Fill;
 use PhpOffice\PhpSpreadsheet\Writer\Xlsx;
 
 class KelasManagementController extends Controller
@@ -285,6 +288,62 @@ class KelasManagementController extends Controller
         
         $writer->save($tempFile);
         
+        return response()->download($tempFile, $filename)->deleteFileAfterSend(true);
+    }
+
+    /**
+     * Export active students in the assigned wali kelas class to Excel.
+     */
+    public function exportStudents()
+    {
+        $kelas = $this->getWaliKelasClass();
+
+        if (!$kelas) {
+            return redirect()->back()->with('error', 'Anda tidak memiliki kelas.');
+        }
+
+        $kelas->loadMissing('tahunAjaran');
+        $students = $kelas->murid()->active()->orderBy('nama')->get();
+
+        $spreadsheet = new Spreadsheet();
+        $sheet = $spreadsheet->getActiveSheet();
+
+        $headers = ['No', 'NIS', 'Nama', 'Jenis Kelamin', 'Kelas', 'Tahun Ajaran'];
+        $sheet->fromArray($headers, null, 'A1');
+
+        $tahunAjaranNama = $kelas->tahunAjaran?->nama_tahun ?? '-';
+        $row = 2;
+        foreach ($students as $index => $student) {
+            $sheet->setCellValue('A' . $row, $index + 1);
+            $sheet->setCellValueExplicit('B' . $row, (string) $student->nis, DataType::TYPE_STRING);
+            $sheet->setCellValue('C' . $row, $student->nama);
+            $sheet->setCellValue('D' . $row, $student->jenis_kelamin ?? '-');
+            $sheet->setCellValue('E' . $row, $kelas->nama_kelas);
+            $sheet->setCellValue('F' . $row, $tahunAjaranNama);
+            $row++;
+        }
+
+        $sheet->getStyle('A1:F1')->getFont()->setBold(true);
+        $sheet->getStyle('A1:F1')->getFill()
+            ->setFillType(Fill::FILL_SOLID)
+            ->getStartColor()->setARGB('FFE0E0E0');
+
+        foreach (range('A', 'F') as $col) {
+            $sheet->getColumnDimension($col)->setAutoSize(true);
+        }
+
+        $writer = new Xlsx($spreadsheet);
+        $safeClassName = Str::slug($kelas->nama_kelas, '_') ?: 'kelas';
+        $filename = 'data_murid_' . $safeClassName . '_' . Carbon::now('Asia/Jakarta')->format('Y-m-d') . '.xlsx';
+
+        $tempDir = storage_path('app/temp');
+        if (!file_exists($tempDir)) {
+            mkdir($tempDir, 0755, true);
+        }
+
+        $tempFile = $tempDir . '/' . uniqid('murid_export_', true) . '_' . $filename;
+        $writer->save($tempFile);
+
         return response()->download($tempFile, $filename)->deleteFileAfterSend(true);
     }
 

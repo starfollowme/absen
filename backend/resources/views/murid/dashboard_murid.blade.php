@@ -41,7 +41,7 @@
 
 @section('content')
     @php
-        $murid = Auth::guard('murid')->user() ?? Auth::user();
+        $murid = Auth::guard('murid')->user();
         $muridName = $murid?->nama ?? $murid?->name ?? 'Siswa';
         $muridInitials = strtoupper(mb_substr($muridName, 0, 2));
 

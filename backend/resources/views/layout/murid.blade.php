@@ -9,7 +9,7 @@
     <a href="#main-content" class="ea-skip-link">Lewati ke konten utama</a>
 
     @php
-        $muridUser = Auth::guard('murid')->user() ?? Auth::user();
+        $muridUser = Auth::guard('murid')->user();
         $muridName = $muridUser?->nama ?? $muridUser?->name ?? 'Murid';
         $muridInitials = strtoupper(mb_substr($muridName, 0, 2));
     @endphp

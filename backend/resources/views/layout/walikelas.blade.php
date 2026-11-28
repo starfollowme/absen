@@ -9,7 +9,7 @@
     <a href="#main-content" class="ea-skip-link">Lewati ke konten utama</a>
 
     @php
-        $wkUser = Auth::guard('guru')->user() ?? Auth::user();
+        $wkUser = Auth::guard('guru')->user();
         $wkName = $wkUser?->nama ?? $wkUser?->name ?? 'Wali Kelas';
         $wkInitials = strtoupper(mb_substr($wkName, 0, 2));
     @endphp

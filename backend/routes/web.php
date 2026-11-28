@@ -1,8 +1,6 @@
 <?php
 
 use Illuminate\Support\Facades\Route;
-use Illuminate\Support\Facades\Auth;
-use App\Http\Controllers\Auth\LoginController;
 use App\Http\Controllers\Auth\UniversalLoginController;
 use App\Http\Controllers\Admin\DashboardController;
 use App\Http\Controllers\Admin\GuruController;
@@ -23,25 +21,6 @@ Route::get('/', function () {
 Route::get('/login', [UniversalLoginController::class, 'showLoginForm'])->name('login');
 Route::post('/login', [UniversalLoginController::class, 'login'])->name('login.post');
 Route::post('/logout', [UniversalLoginController::class, 'logout'])->name('logout');
-
-// Test route to check if admin dashboard route works
-Route::get('/test-admin-route', function () {
-    return redirect()->route('admin.dashboard');
-});
-
-// Test route to check admin auth
-Route::get('/test-admin-check', function () {
-    if (Auth::guard('admin')->check()) {
-        return response()->json([
-            'authenticated' => true,
-            'user' => Auth::guard('admin')->user()
-        ]);
-    } else {
-        return response()->json([
-            'authenticated' => false
-        ]);
-    }
-});
 
 // --- GRUP RUTE ADMIN ---
 Route::middleware(['admin.auth'])
@@ -114,10 +93,9 @@ Route::middleware(['guru.auth'])
             Route::get('/info', [KelasManagementController::class, 'viewClassInfo'])->name('info');
         });
 
-        // Excel Import/Export Routes for Walikelas (limited access)
-        Route::get('/murid/export', [MuridController::class, 'export'])
-            ->name('murid.export')
-            ->middleware('can:export,App\\Models\\Murid');
+        // Excel Export Route for Walikelas (scoped to assigned class)
+        Route::get('/murid/export', [KelasManagementController::class, 'exportStudents'])
+            ->name('murid.export');
 
         // Other walikelas routes
         Route::get('/profile', [\App\Http\Controllers\Guru\ProfilController::class, 'index'])->name('profile.index');

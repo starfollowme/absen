@@ -15,6 +15,8 @@ use Carbon\Carbon;
 use Database\Seeders\AbsensiSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Hash;
+use PhpOffice\PhpSpreadsheet\IOFactory;
+use Symfony\Component\HttpFoundation\BinaryFileResponse;
 use Tests\TestCase;
 
 class WebControllersFixTest extends TestCase
@@ -1117,5 +1119,123 @@ class WebControllersFixTest extends TestCase
             ->assertSee('06:15')
             ->assertDontSee('13:15')
             ->assertDontSee('<span class="badge bg-secondary-subtle text-secondary-emphasis">Belum Absen</span>', false);
+    }
+
+    public function test_walikelas_murid_export_is_scoped_to_active_students_of_assigned_class_and_requires_wali_class(): void
+    {
+        $activeYear = $this->createActiveYear('2026/2027', 2026, 2027, true);
+        $waliGuru = $this->createGuru(['nama' => 'Wali Kelas Export', 'is_wali_kelas' => true]);
+        $nonWaliGuru = $this->createGuru(['nama' => 'Guru Biasa', 'is_wali_kelas' => false]);
+
+        $kelasA = Kelas::create([
+            'nama_kelas' => 'XI RPL 1',
+            'jurusan' => 'RPL',
+            'tingkat' => '11',
+            'tahun_ajaran_id' => $activeYear->id,
+        ]);
+        $kelasB = Kelas::create([
+            'nama_kelas' => 'XI TKJ 1',
+            'jurusan' => 'TKJ',
+            'tingkat' => '11',
+            'tahun_ajaran_id' => $activeYear->id,
+        ]);
+
+        WaliKelasAssignment::create([
+            'guru_id' => $waliGuru->id,
+            'kelas_id' => $kelasA->id,
+            'tahun_ajaran_id' => $activeYear->id,
+            'is_active' => true,
+            'is_hibernated' => false,
+        ]);
+
+        // Create Zaki before Alya to verify alphabetical ordering by nama.
+        Murid::create([
+            'nis' => '20261002',
+            'nama' => 'Zaki Pratama',
+            'jenis_kelamin' => 'Laki-laki',
+            'password' => 'Pass1234!',
+            'kelas_id' => $kelasA->id,
+            'tahun_ajaran_id' => $activeYear->id,
+            'status' => 'aktif',
+            'is_hibernated' => false,
+        ]);
+        Murid::create([
+            'nis' => '20261001',
+            'nama' => 'Alya Putri',
+            'jenis_kelamin' => 'Perempuan',
+            'password' => 'Pass1234!',
+            'kelas_id' => $kelasA->id,
+            'tahun_ajaran_id' => $activeYear->id,
+            'status' => 'aktif',
+            'is_hibernated' => false,
+        ]);
+        // Non-active and hibernated students in the same class must be excluded.
+        Murid::create([
+            'nis' => '20261003',
+            'nama' => 'Siswa Hibernasi',
+            'jenis_kelamin' => 'Laki-laki',
+            'password' => 'Pass1234!',
+            'kelas_id' => $kelasA->id,
+            'tahun_ajaran_id' => $activeYear->id,
+            'status' => 'lulus',
+            'is_hibernated' => true,
+        ]);
+        Murid::create([
+            'nis' => '20261004',
+            'nama' => 'Siswa Nonaktif',
+            'jenis_kelamin' => 'Perempuan',
+            'password' => 'Pass1234!',
+            'kelas_id' => $kelasA->id,
+            'tahun_ajaran_id' => $activeYear->id,
+            'status' => 'nonaktif',
+            'is_hibernated' => false,
+        ]);
+        // Active student in another class must be excluded.
+        Murid::create([
+            'nis' => '20262001',
+            'nama' => 'Siswa Kelas Lain',
+            'jenis_kelamin' => 'Laki-laki',
+            'password' => 'Pass1234!',
+            'kelas_id' => $kelasB->id,
+            'tahun_ajaran_id' => $activeYear->id,
+            'status' => 'aktif',
+            'is_hibernated' => false,
+        ]);
+
+        // Non-walikelas Guru redirects cleanly with error flash instead of 403 policy crash.
+        $this->actingAs($nonWaliGuru, 'guru')
+            ->from(route('walikelas.dashboard'))
+            ->get(route('walikelas.murid.export'))
+            ->assertRedirect(route('walikelas.dashboard'))
+            ->assertSessionHas('error');
+
+        // Assigned Walikelas receives scoped .xlsx download of active students only.
+        $this->actingAs($waliGuru, 'guru');
+        $response = $this->get(route('walikelas.murid.export'));
+
+        $response->assertOk();
+        $this->assertInstanceOf(BinaryFileResponse::class, $response->baseResponse);
+        $this->assertStringContainsString('.xlsx', (string) $response->headers->get('Content-Disposition'));
+
+        $tempPath = $response->getFile()->getPathname();
+        $spreadsheet = IOFactory::load($tempPath);
+        $rows = $spreadsheet->getActiveSheet()->toArray();
+
+        $this->assertSame(['No', 'NIS', 'Nama', 'Jenis Kelamin', 'Kelas', 'Tahun Ajaran'], $rows[0]);
+        $this->assertCount(3, $rows);
+        $this->assertEquals([1, '20261001', 'Alya Putri', 'Perempuan', 'XI RPL 1', '2026/2027'], $rows[1]);
+        $this->assertEquals([2, '20261002', 'Zaki Pratama', 'Laki-laki', 'XI RPL 1', '2026/2027'], $rows[2]);
+
+        // Trigger BinaryFileResponse sendContent to verify clean temp file deletion.
+        ob_start();
+        $response->baseResponse->sendContent();
+        ob_end_clean();
+        $this->assertFileDoesNotExist($tempPath);
+    }
+
+    public function test_legacy_debug_admin_routes_are_removed(): void
+    {
+        $this->get('/test-admin-route')->assertNotFound();
+        $this->get('/test-admin-check')->assertNotFound();
     }
 }

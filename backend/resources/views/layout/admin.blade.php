@@ -9,7 +9,7 @@
     <a href="#main-content" class="ea-skip-link">Lewati ke konten utama</a>
 
     @php
-        $adminUser = Auth::guard('admin')->user() ?? Auth::user();
+        $adminUser = Auth::guard('admin')->user();
         $adminName = $adminUser?->nama ?? $adminUser?->name ?? 'Admin';
         $adminInitials = strtoupper(mb_substr($adminName, 0, 2));
     @endphp
