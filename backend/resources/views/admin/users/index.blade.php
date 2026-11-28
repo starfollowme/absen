@@ -30,30 +30,16 @@
                         </select>
                     </div>
 
-                    @if (request('role') == 'siswa')
-                        <div class="col-md-3">
-                            <label for="kelas_id" class="form-label">Kelas</label>
-                            <select id="kelas_id" name="kelas_id" onchange="this.form.submit()" class="form-select">
-                                <option value="">Semua Kelas</option>
-                                @foreach ($kelasList as $kelas)
-                                    <option value="{{ $kelas->id }}" {{ request('kelas_id') == $kelas->id ? 'selected' : '' }}>
-                                        {{ $kelas->nama_kelas }}
-                                    </option>
-                                @endforeach
-                            </select>
-                        </div>
-                    @endif
-
                     <div class="col-md-5">
                         <label for="search" class="form-label">Pencarian</label>
-                        <input id="search" type="text" name="search" placeholder="Cari nama, NIS/NIP, atau email..." value="{{ request('search') }}" class="form-control">
+                        <input id="search" type="text" name="search" placeholder="Cari nama, NIP, atau email..." value="{{ request('search') }}" class="form-control">
                     </div>
 
                     <div class="col-md-auto d-flex gap-2">
                         <button type="submit" class="btn btn-primary">
                             <i class="fas fa-search me-1" aria-hidden="true"></i> Filter
                         </button>
-                        @if (request()->has('role') || request()->has('kelas_id') || request()->has('search'))
+                        @if (request()->has('role') || request()->has('search'))
                             <a href="{{ route('admin.users.index') }}" class="btn btn-outline-danger">Reset</a>
                         @endif
                     </div>
@@ -73,9 +59,8 @@
                             <tr>
                                 <th style="width: 60px;">No</th>
                                 <th>Nama</th>
-                                <th>NIS / NIP</th>
+                                <th>NIP</th>
                                 <th>Email</th>
-                                <th>Kelas</th>
                                 <th>Role</th>
                                 <th class="text-center" style="width: 110px;">Aksi</th>
                             </tr>
@@ -88,15 +73,6 @@
                                     <td class="fw-semibold">{{ $userName }}</td>
                                     <td><code>{{ $user->nip }}</code></td>
                                     <td class="text-muted">{{ $user->email }}</td>
-                                    <td>
-                                        @if ($user->hasRole('siswa'))
-                                            {{ $user->kelas?->nama_kelas ?? '-' }}
-                                        @elseif ($user->hasRole('walikelas') || $user->hasRole('wali_kelas'))
-                                            {{ $user->waliKelas?->nama_kelas ?? '-' }}
-                                        @else
-                                            -
-                                        @endif
-                                    </td>
                                     <td>
                                         @if(method_exists($user, 'roleNames'))
                                             @foreach ($user->roleNames() as $role)
@@ -123,7 +99,7 @@
                                 </tr>
                             @empty
                                 <tr>
-                                    <td colspan="7">
+                                    <td colspan="6">
                                         <div class="ea-empty-state">
                                             <div class="ea-empty-state-icon">
                                                 <i class="fas fa-users" aria-hidden="true"></i>

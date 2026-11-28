@@ -3,39 +3,57 @@
 namespace App\Http\Controllers\Walikelas;
 
 use App\Http\Controllers\Controller;
-use App\Models\Kelas;
-use App\Models\Murid;
-use App\Models\User;
 use App\Models\Absensi;
+use App\Models\Kelas;
+use App\Models\TahunAjaran;
+use App\Models\WaliKelasAssignment;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Log;
 use Carbon\Carbon;
-use Maatwebsite\Excel\Facades\Excel;
 use PhpOffice\PhpSpreadsheet\Spreadsheet;
 use PhpOffice\PhpSpreadsheet\Writer\Xlsx;
 
 class KelasManagementController extends Controller
 {
     /**
-     * Get the main class for this wali kelas
+     * Get the active class assigned to this wali kelas for the active academic year.
      */
-    private function getWaliKelasClass()
+    private function getWaliKelasClass(): ?Kelas
     {
-        $user = Auth::user();
-        
-        // Get all classes where this user is wali kelas
-        $kelasCollection = Kelas::where('wali_kelas_id', $user->id)
-            ->with(['murid'])
+        $guru = Auth::guard('guru')->user();
+        if (!$guru) {
+            return null;
+        }
+
+        $activeYear = TahunAjaran::getActive();
+        if (!$activeYear) {
+            return null;
+        }
+
+        $kelasIds = WaliKelasAssignment::query()
+            ->where('guru_id', $guru->id)
+            ->where('tahun_ajaran_id', $activeYear->id)
+            ->where('is_active', true)
+            ->where('is_hibernated', false)
+            ->pluck('kelas_id');
+
+        if ($kelasIds->isEmpty()) {
+            return null;
+        }
+
+        $kelasCollection = Kelas::whereIn('id', $kelasIds)
+            ->where('tahun_ajaran_id', $activeYear->id)
+            ->where('is_hibernated', false)
+            ->with(['murid' => fn ($q) => $q->active()])
             ->get();
-        
+
         if ($kelasCollection->isEmpty()) {
             return null;
         }
-        
-        // Return the class with the most students for consistency
-        return $kelasCollection->sortByDesc(function($kelas) {
+
+        // Return the class with the most active students for consistency
+        return $kelasCollection->sortByDesc(function ($kelas) {
             return $kelas->murid->count();
         })->first();
     }
@@ -45,7 +63,6 @@ class KelasManagementController extends Controller
      */
     public function dashboard()
     {
-        $user = Auth::user();
         $kelas = $this->getWaliKelasClass();
         
         if (!$kelas) {
@@ -53,27 +70,31 @@ class KelasManagementController extends Controller
         }
         
         // Get statistics
-        $totalMurid = $kelas->murid()->count();
-        $today = Carbon::today();
+        $muridIds = $kelas->murid->pluck('id');
+        $totalMurid = $muridIds->count();
+        $today = Carbon::today('Asia/Jakarta');
         
         // Today's attendance
-        $hadirHariIni = Absensi::whereIn('murid_id', $kelas->murid->pluck('id'))
-            ->whereDate('tanggal', $today)
+        $hadirHariIni = Absensi::whereIn('murid_id', $muridIds)
+            ->when($kelas->tahun_ajaran_id, fn ($q) => $q->where('tahun_ajaran_id', $kelas->tahun_ajaran_id))
+            ->whereDate('tanggal', $today->toDateString())
             ->whereIn('status', ['Hadir', 'Terlambat'])
             ->count();
         
-        $tidakHadirHariIni = Absensi::whereIn('murid_id', $kelas->murid->pluck('id'))
-            ->whereDate('tanggal', $today)
+        $tidakHadirHariIni = Absensi::whereIn('murid_id', $muridIds)
+            ->when($kelas->tahun_ajaran_id, fn ($q) => $q->where('tahun_ajaran_id', $kelas->tahun_ajaran_id))
+            ->whereDate('tanggal', $today->toDateString())
             ->whereIn('status', ['Sakit', 'Izin', 'Alpha'])
             ->count();
         
-        $belumAbsen = $totalMurid - ($hadirHariIni + $tidakHadirHariIni);
+        $belumAbsen = max($totalMurid - ($hadirHariIni + $tidakHadirHariIni), 0);
         
         // This week's attendance summary
-        $weekStart = $today->copy()->startOfWeek();
-        $weekEnd = $today->copy()->endOfWeek();
+        $weekStart = $today->copy()->startOfWeek()->toDateString();
+        $weekEnd = $today->copy()->endOfWeek()->toDateString();
         
-        $weeklyAttendance = Absensi::whereIn('murid_id', $kelas->murid->pluck('id'))
+        $weeklyAttendance = Absensi::whereIn('murid_id', $muridIds)
+            ->when($kelas->tahun_ajaran_id, fn ($q) => $q->where('tahun_ajaran_id', $kelas->tahun_ajaran_id))
             ->whereBetween('tanggal', [$weekStart, $weekEnd])
             ->select('status', DB::raw('count(*) as total'))
             ->groupBy('status')
@@ -97,7 +118,7 @@ class KelasManagementController extends Controller
             return view('walikelas.kelas.no-class');
         }
         
-        $query = $kelas->murid();
+        $query = $kelas->murid()->active();
         
         // Search functionality
         if ($request->filled('search')) {
@@ -125,10 +146,12 @@ class KelasManagementController extends Controller
             return view('walikelas.kelas.no-class');
         }
         
-        $tanggalMulai = $request->input('tanggal_mulai', Carbon::today()->toDateString());
-        $tanggalAkhir = $request->input('tanggal_akhir', Carbon::today()->toDateString());
+        $tanggalMulai = $request->input('tanggal_mulai', Carbon::today('Asia/Jakarta')->toDateString());
+        $tanggalAkhir = $request->input('tanggal_akhir', Carbon::today('Asia/Jakarta')->toDateString());
+        $muridIds = $kelas->murid->pluck('id');
         
-        $query = Absensi::whereIn('murid_id', $kelas->murid->pluck('id'))
+        $query = Absensi::whereIn('murid_id', $muridIds)
+            ->when($kelas->tahun_ajaran_id, fn ($q) => $q->where('tahun_ajaran_id', $kelas->tahun_ajaran_id))
             ->with(['murid'])
             ->whereBetween('tanggal', [$tanggalMulai, $tanggalAkhir]);
         
@@ -144,22 +167,16 @@ class KelasManagementController extends Controller
         $absensi->appends($request->query());
         
         // Get attendance statistics
+        $statsBase = Absensi::whereIn('murid_id', $muridIds)
+            ->when($kelas->tahun_ajaran_id, fn ($q) => $q->where('tahun_ajaran_id', $kelas->tahun_ajaran_id))
+            ->whereBetween('tanggal', [$tanggalMulai, $tanggalAkhir]);
+
         $stats = [
-            'Hadir' => Absensi::whereIn('murid_id', $kelas->murid->pluck('id'))
-                ->whereBetween('tanggal', [$tanggalMulai, $tanggalAkhir])
-                ->where('status', 'Hadir')->count(),
-            'Terlambat' => Absensi::whereIn('murid_id', $kelas->murid->pluck('id'))
-                ->whereBetween('tanggal', [$tanggalMulai, $tanggalAkhir])
-                ->where('status', 'Terlambat')->count(),
-            'Sakit' => Absensi::whereIn('murid_id', $kelas->murid->pluck('id'))
-                ->whereBetween('tanggal', [$tanggalMulai, $tanggalAkhir])
-                ->where('status', 'Sakit')->count(),
-            'Izin' => Absensi::whereIn('murid_id', $kelas->murid->pluck('id'))
-                ->whereBetween('tanggal', [$tanggalMulai, $tanggalAkhir])
-                ->where('status', 'Izin')->count(),
-            'Alpha' => Absensi::whereIn('murid_id', $kelas->murid->pluck('id'))
-                ->whereBetween('tanggal', [$tanggalMulai, $tanggalAkhir])
-                ->where('status', 'Alpha')->count(),
+            'Hadir' => (clone $statsBase)->where('status', 'Hadir')->count(),
+            'Terlambat' => (clone $statsBase)->where('status', 'Terlambat')->count(),
+            'Sakit' => (clone $statsBase)->where('status', 'Sakit')->count(),
+            'Izin' => (clone $statsBase)->where('status', 'Izin')->count(),
+            'Alpha' => (clone $statsBase)->where('status', 'Alpha')->count(),
         ];
         
         return view('walikelas.kelas.attendance-reports', compact(
@@ -178,10 +195,11 @@ class KelasManagementController extends Controller
             return redirect()->back()->with('error', 'Anda tidak memiliki kelas.');
         }
         
-        $tanggalMulai = $request->input('tanggal_mulai', Carbon::today()->toDateString());
-        $tanggalAkhir = $request->input('tanggal_akhir', Carbon::today()->toDateString());
+        $tanggalMulai = $request->input('tanggal_mulai', Carbon::today('Asia/Jakarta')->toDateString());
+        $tanggalAkhir = $request->input('tanggal_akhir', Carbon::today('Asia/Jakarta')->toDateString());
         
         $absensi = Absensi::whereIn('murid_id', $kelas->murid->pluck('id'))
+            ->when($kelas->tahun_ajaran_id, fn ($q) => $q->where('tahun_ajaran_id', $kelas->tahun_ajaran_id))
             ->with(['murid'])
             ->whereBetween('tanggal', [$tanggalMulai, $tanggalAkhir])
             ->orderBy('tanggal', 'desc')
@@ -275,13 +293,16 @@ class KelasManagementController extends Controller
         }
         
         // Get detailed statistics
-        $totalMurid = $kelas->murid()->count();
+        $muridIds = $kelas->murid->pluck('id');
+        $totalMurid = $muridIds->count();
         
         // This month's attendance
-        $thisMonth = Carbon::now()->startOfMonth();
-        $endOfMonth = Carbon::now()->endOfMonth();
+        $now = Carbon::now('Asia/Jakarta');
+        $thisMonth = $now->copy()->startOfMonth()->toDateString();
+        $endOfMonth = $now->copy()->endOfMonth()->toDateString();
         
-        $monthlyStats = Absensi::whereIn('murid_id', $kelas->murid->pluck('id'))
+        $monthlyStats = Absensi::whereIn('murid_id', $muridIds)
+            ->when($kelas->tahun_ajaran_id, fn ($q) => $q->where('tahun_ajaran_id', $kelas->tahun_ajaran_id))
             ->whereBetween('tanggal', [$thisMonth, $endOfMonth])
             ->select('status', DB::raw('count(*) as total'))
             ->groupBy('status')
@@ -289,8 +310,9 @@ class KelasManagementController extends Controller
             ->pluck('total', 'status');
         
         // Recent attendance (last 7 days)
-        $recentAttendance = Absensi::whereIn('murid_id', $kelas->murid->pluck('id'))
-            ->where('tanggal', '>=', Carbon::now()->subDays(7))
+        $recentAttendance = Absensi::whereIn('murid_id', $muridIds)
+            ->when($kelas->tahun_ajaran_id, fn ($q) => $q->where('tahun_ajaran_id', $kelas->tahun_ajaran_id))
+            ->where('tanggal', '>=', $now->copy()->subDays(7)->toDateString())
             ->with(['murid'])
             ->orderBy('tanggal', 'desc')
             ->orderBy('waktu_absen', 'desc')

@@ -74,16 +74,11 @@
                                 @error('name')<div class="invalid-feedback">{{ $message }}</div>@enderror
                             </div>
                             <div class="col-md-6">
-                                <label for="email" class="form-label">Email</label>
-                                <input id="email" type="email" name="email" class="form-control @error('email') is-invalid @enderror" value="{{ old('email', $user->email ?? '') }}">
-                                @error('email')<div class="invalid-feedback">{{ $message }}</div>@enderror
-                            </div>
-                            <div class="col-md-6">
                                 <label for="no_telp" class="form-label">No. Telepon</label>
                                 <input id="no_telp" type="text" name="no_telp" class="form-control ea-tabular @error('no_telp') is-invalid @enderror" value="{{ old('no_telp', $user->no_telp ?? '') }}">
                                 @error('no_telp')<div class="invalid-feedback">{{ $message }}</div>@enderror
                             </div>
-                            <div class="col-md-6">
+                            <div class="col-12">
                                 <label for="alamat" class="form-label">Alamat</label>
                                 <input id="alamat" type="text" name="alamat" class="form-control @error('alamat') is-invalid @enderror" value="{{ old('alamat', $user->alamat ?? '') }}">
                                 @error('alamat')<div class="invalid-feedback">{{ $message }}</div>@enderror

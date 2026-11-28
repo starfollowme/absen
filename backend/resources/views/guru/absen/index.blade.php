@@ -15,7 +15,31 @@
 
     @include('partials.alerts')
 
+    @if(isset($kelasList) && $kelasList->count() > 1)
+        <div class="card mb-3">
+            <div class="card-body py-2">
+                <form method="GET" action="{{ url()->current() }}" class="row g-2 align-items-center">
+                    <div class="col-auto">
+                        <label for="kelas_id" class="form-label mb-0 fw-semibold small">Pilih Kelas:</label>
+                    </div>
+                    <div class="col-sm-6 col-md-4">
+                        <select id="kelas_id" name="kelas_id" class="form-select form-select-sm" onchange="this.form.submit()">
+                            @foreach($kelasList as $itemKelas)
+                                <option value="{{ $itemKelas->id }}" {{ $kelas && $kelas->id === $itemKelas->id ? 'selected' : '' }}>
+                                    {{ $itemKelas->nama_kelas }}
+                                </option>
+                            @endforeach
+                        </select>
+                    </div>
+                </form>
+            </div>
+        </div>
+    @endif
+
     @if($kelas)
+        @php
+            $storeRoute = request()->routeIs('walikelas.*') ? route('walikelas.attendance.store') : route('guru.attendance.store');
+        @endphp
         <div class="card">
             <div class="card-header d-flex flex-wrap justify-content-between align-items-center gap-2">
                 <div>
@@ -29,8 +53,9 @@
                 @endif
             </div>
             <div class="card-body p-0">
-                <form method="POST" action="{{ route('guru.attendance.store') }}">
+                <form method="POST" action="{{ $storeRoute }}">
                     @csrf
+                    <input type="hidden" name="kelas_id" value="{{ $kelas->id }}">
                     <div class="table-responsive">
                         <table class="table table-hover align-middle mb-0">
                             <thead>

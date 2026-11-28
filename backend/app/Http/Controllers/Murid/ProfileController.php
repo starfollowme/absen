@@ -6,56 +6,64 @@ use App\Http\Controllers\Controller;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Hash;
-use Illuminate\Validation\Rule;
 
 class ProfileController extends Controller
 {
     /**
-     * Display the user's profile form.
+     * Display the student's profile form.
      */
     public function index()
     {
-        $user = Auth::user();
+        $user = Auth::guard('murid')->user();
+        if (!$user) {
+            return redirect()->route('login');
+        }
+
+        $user->loadMissing('kelas');
+
         return view('murid.profile.index', compact('user'));
     }
 
     /**
-     * Update the user's profile information.
+     * Update the student's profile information on the murid table.
      */
     public function update(Request $request)
     {
-        $user = Auth::user();
-        
-        $request->validate([
-            'name' => ['required', 'string', 'max:255'],
-            'email' => ['nullable', 'email', 'max:255', Rule::unique('users')->ignore($user->id)],
+        $murid = Auth::guard('murid')->user();
+        if (!$murid) {
+            return redirect()->route('login');
+        }
+
+        if ($request->filled('nama') && !$request->filled('name')) {
+            $request->merge(['name' => $request->input('nama')]);
+        }
+
+        $validated = $request->validate([
+            'name' => ['required', 'string', 'max:100'],
             'no_telp' => ['nullable', 'string', 'max:15'],
             'alamat' => ['nullable', 'string', 'max:500'],
-            'current_password' => ['nullable', 'required_with:password'],
-            'password' => ['nullable', 'min:8', 'confirmed'],
+            'current_password' => ['nullable', 'required_with:password', 'string'],
+            'password' => ['nullable', 'string', 'min:8', 'confirmed'],
         ]);
 
-        // Check current password if provided
+        // Verify current password whenever supplied
         if ($request->filled('current_password')) {
-            if (!Hash::check($request->current_password, $user->password)) {
-                return back()->withErrors(['current_password' => 'Password saat ini tidak sesuai.']);
+            if (empty($murid->password) || !Hash::check($request->current_password, $murid->password)) {
+                return back()->withErrors(['current_password' => 'Password saat ini tidak sesuai.'])->withInput();
             }
         }
 
-        // Update user data
         $updateData = [
-            'name' => $request->name,
-            'email' => $request->email,
-            'no_telp' => $request->no_telp,
-            'alamat' => $request->alamat,
+            'nama' => $validated['name'],
+            'no_telp' => $validated['no_telp'] ?? null,
+            'alamat' => $validated['alamat'] ?? null,
         ];
 
-        // Update password if provided
         if ($request->filled('password')) {
-            $updateData['password'] = Hash::make($request->password);
+            $updateData['password'] = Hash::make($validated['password']);
         }
 
-        $user->update($updateData);
+        $murid->update($updateData);
 
         return back()->with('success', 'Profile berhasil diperbarui.');
     }

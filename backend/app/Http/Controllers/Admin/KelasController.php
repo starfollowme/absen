@@ -55,7 +55,9 @@ class KelasController extends Controller
         $kelas->appends($request->query());
         
         // Get available tingkat for filter dropdown
-        $tingkatList = Kelas::distinct()->pluck('tingkat')->filter()->sort();
+        $tingkatList = Kelas::query()
+            ->when($currentAcademicYear, fn ($q) => $q->where('tahun_ajaran_id', $currentAcademicYear->id))
+            ->distinct()->pluck('tingkat')->filter()->sort();
         
         return view('admin.kelas.index', compact('kelas', 'tingkatList'));
     }
@@ -71,7 +73,7 @@ class KelasController extends Controller
             ->paginate(15);
             
         // Load wali kelas information using the new assignment system
-        $kelas->load(['waliKelasAssignments.user', 'tahunAjaran']);
+        $kelas->load(['waliKelasAssignments.guru', 'tahunAjaran']);
         
         // Get statistics
         $totalMurid = $kelas->murid()->count();
@@ -99,16 +101,26 @@ class KelasController extends Controller
     public function store(Request $request)
     {
         $currentAcademicYear = TahunAjaran::getActive();
-        
+        $tahunAjaranId = $currentAcademicYear?->id;
+
         $validated = $request->validate([
-            'nama_kelas' => ['required', 'string', 'max:50', 'unique:kelas,nama_kelas'],
+            'nama_kelas' => [
+                'required',
+                'string',
+                'max:50',
+                Rule::unique('kelas', 'nama_kelas')->where(
+                    fn ($q) => $tahunAjaranId
+                        ? $q->where('tahun_ajaran_id', $tahunAjaranId)
+                        : $q->whereNull('tahun_ajaran_id')
+                ),
+            ],
             'jurusan' => ['nullable', 'string', 'max:50'],
             'tingkat' => ['required', 'in:10,11,12'],
             'wali_kelas_id' => ['nullable', 'integer', Rule::exists('gurus', 'id')],
         ]);
 
         // Add tahun_ajaran_id to the validated data
-        $validated['tahun_ajaran_id'] = $currentAcademicYear ? $currentAcademicYear->id : null;
+        $validated['tahun_ajaran_id'] = $tahunAjaranId;
         $validated['is_hibernated'] = false;
 
         // Jangan simpan wali_kelas_id di tabel kelas (legacy FK ke users)
@@ -155,8 +167,21 @@ class KelasController extends Controller
      */
     public function update(Request $request, Kelas $kelas)
     {
+        $targetYearId = $kelas->tahun_ajaran_id ?? TahunAjaran::getActive()?->id;
+
         $validated = $request->validate([
-            'nama_kelas' => ['required', 'string', 'max:50', Rule::unique('kelas', 'nama_kelas')->ignore($kelas->id)],
+            'nama_kelas' => [
+                'required',
+                'string',
+                'max:50',
+                Rule::unique('kelas', 'nama_kelas')
+                    ->where(
+                        fn ($q) => $kelas->tahun_ajaran_id
+                            ? $q->where('tahun_ajaran_id', $kelas->tahun_ajaran_id)
+                            : $q->whereNull('tahun_ajaran_id')
+                    )
+                    ->ignore($kelas->id),
+            ],
             'jurusan' => ['nullable', 'string', 'max:50'],
             'tingkat' => ['required', 'in:10,11,12'],
             'wali_kelas_id' => ['nullable', 'integer', Rule::exists('gurus', 'id')],
@@ -169,11 +194,10 @@ class KelasController extends Controller
         $kelas->update($validated);
 
         // Handle wali kelas assignment
-        $currentAcademicYear = TahunAjaran::getActive();
-        if ($currentAcademicYear) {
+        if ($targetYearId) {
             // Check if there's an existing assignment
             $existingAssignment = $kelas->activeWaliKelasAssignment()
-                ->where('tahun_ajaran_id', $currentAcademicYear->id)
+                ->where('tahun_ajaran_id', $targetYearId)
                 ->first();
                 
             if (!empty($waliId)) {
@@ -189,7 +213,7 @@ class KelasController extends Controller
                         \App\Models\WaliKelasAssignment::create([
                             'guru_id' => $waliId,
                             'kelas_id' => $kelas->id,
-                            'tahun_ajaran_id' => $currentAcademicYear->id,
+                            'tahun_ajaran_id' => $targetYearId,
                             'is_active' => true,
                             'is_hibernated' => false,
                         ]);

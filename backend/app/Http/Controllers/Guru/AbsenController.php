@@ -3,27 +3,82 @@
 namespace App\Http\Controllers\Guru;
 
 use App\Http\Controllers\Controller;
-use Illuminate\Http\Request;
-use App\Models\Murid;
-use App\Models\Kelas;
 use App\Models\Absensi;
+use App\Models\Guru;
+use App\Models\GuruMapelAssignment;
+use App\Models\Kelas;
+use App\Models\Murid;
+use App\Models\TahunAjaran;
+use App\Models\WaliKelasAssignment;
 use Carbon\Carbon;
-use Illuminate\Support\Facades\Auth; // Import Auth facade
+use Illuminate\Http\Request;
+use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
 
 class AbsenController extends Controller
 {
     /**
-     * Menampilkan form untuk mengisi absensi.
+     * Retrieve classes taught by the authenticated teacher via active WaliKelas and GuruMapel assignments.
      */
-    public function index()
+    private function getTaughtClasses(Guru $guru, ?TahunAjaran $activeYear): Collection
     {
-        // Logika ini sudah benar
-        $kelas = Kelas::where('nama_kelas', 'XII RPL 1')->first();
+        $waliKelasIds = WaliKelasAssignment::query()
+            ->where('guru_id', $guru->id)
+            ->when($activeYear, fn ($q) => $q->where('tahun_ajaran_id', $activeYear->id))
+            ->where('is_active', true)
+            ->where('is_hibernated', false)
+            ->pluck('kelas_id');
 
-        // OPTIMASI: Ambil hanya kolom yang diperlukan (id, nama, nis) dan gunakan eager loading
-        $murid = $kelas ? $kelas->murid()->select('id', 'nama', 'nis')->get() : collect();
+        $mapelKelasIds = GuruMapelAssignment::query()
+            ->where('guru_id', $guru->id)
+            ->when($activeYear, fn ($q) => $q->where('tahun_ajaran_id', $activeYear->id))
+            ->where('is_active', true)
+            ->pluck('kelas_id');
 
-        return view('guru.absen.index', compact('murid', 'kelas'));
+        $kelasIds = $waliKelasIds->merge($mapelKelasIds)->unique()->values();
+
+        if ($kelasIds->isEmpty()) {
+            return collect();
+        }
+
+        return Kelas::whereIn('id', $kelasIds)
+            ->when($activeYear, fn ($q) => $q->where('tahun_ajaran_id', $activeYear->id))
+            ->where('is_hibernated', false)
+            ->orderBy('tingkat')
+            ->orderBy('nama_kelas')
+            ->get();
+    }
+
+    /**
+     * Menampilkan form untuk mengisi absensi berdasarkan kelas yang diampu guru.
+     */
+    public function index(Request $request)
+    {
+        $guru = Auth::guard('guru')->user();
+        if (!$guru) {
+            return redirect()->route('login');
+        }
+
+        $activeYear = TahunAjaran::getActive();
+        $kelasList = $this->getTaughtClasses($guru, $activeYear);
+
+        $requestedKelasId = $request->query('kelas_id');
+        if ($requestedKelasId !== null && $requestedKelasId !== '') {
+            $kelas = $kelasList->firstWhere('id', (int) $requestedKelasId);
+            if (!$kelas) {
+                abort(403, 'Anda tidak mengampu kelas ini.');
+            }
+        } else {
+            $kelas = $kelasList->first();
+        }
+
+        $murid = $kelas
+            ? $kelas->murid()->active()->select('id', 'nama', 'nis')->orderBy('nama')->get()
+            : collect();
+
+        return view('guru.absen.index', compact('murid', 'kelas', 'kelasList'));
     }
 
     /**
@@ -31,54 +86,119 @@ class AbsenController extends Controller
      */
     public function store(Request $request)
     {
-        // 1. Validasi input
-        $request->validate([
-            'status' => 'required|array', // Pastikan 'status' ada dan berupa array
-            'status.*' => 'nullable|string|in:Hadir,Terlambat,Sakit,Izin,Alpha', // Validasi setiap status
+        $guru = Auth::guard('guru')->user();
+        if (!$guru) {
+            return redirect()->route('login');
+        }
+
+        $activeYear = TahunAjaran::getActive();
+        $kelasList = $this->getTaughtClasses($guru, $activeYear);
+
+        $requestedKelasId = $request->filled('kelas_id') ? (int) $request->input('kelas_id') : null;
+        if ($requestedKelasId !== null && !$kelasList->contains('id', $requestedKelasId)) {
+            abort(403, 'Anda tidak berhak mengisi absensi untuk kelas ini.');
+        }
+
+        $validated = $request->validate([
+            'kelas_id' => ['nullable', 'integer'],
+            'status' => ['required', 'array'],
+            'status.*' => ['nullable', 'string', 'in:Hadir,Terlambat,Sakit,Izin,Alpha'],
         ]);
 
-        $today = Carbon::today();
-        $now = Carbon::now();
+        $submittedStatuses = array_filter(
+            $validated['status'],
+            fn ($status) => !empty($status)
+        );
 
-        // 2. Looping untuk setiap murid yang diabsen
-        foreach ($request->status as $muridId => $status) {
-            // Hanya simpan jika status dipilih (bukan string kosong)
-            if (!empty($status)) {
+        $students = Murid::whereIn('id', array_keys($submittedStatuses))
+            ->get()
+            ->keyBy('id');
 
-                // 3. Gunakan updateOrCreate untuk mencegah data ganda
-                // Ini akan mencari absensi untuk muridId pada tanggal hari ini.
-                // Jika ada, akan di-update. Jika tidak ada, akan dibuat baru.
-                // Terapkan aturan terlambat 06:30 untuk status Hadir otomatis menjadi Terlambat jika lewat ambang
-                $finalStatus = $status === 'Hadir' ? \App\Models\Absensi::statusFromCheckInTime($now) : $status;
+        $recordsToSave = [];
+        foreach ($submittedStatuses as $muridId => $status) {
+            $murid = $students->get((int) $muridId);
+
+            if (!$murid) {
+                abort(403, 'Murid tidak ditemukan atau tidak berada dalam kelas ampu Anda.');
+            }
+
+            if ($requestedKelasId !== null) {
+                if ((int) $murid->kelas_id !== $requestedKelasId) {
+                    abort(403, 'Murid tidak terdaftar pada kelas yang dipilih.');
+                }
+            } elseif (!$kelasList->contains('id', (int) $murid->kelas_id)) {
+                abort(403, 'Anda tidak berhak mengisi absensi untuk murid di luar kelas ampu Anda.');
+            }
+
+            if (($murid->status ?? 'aktif') !== 'aktif' || (bool) $murid->is_hibernated) {
+                throw ValidationException::withMessages([
+                    'status' => 'Siswa tidak aktif atau sudah lulus.',
+                ]);
+            }
+
+            $tahunAjaranId = $activeYear?->id ?? $murid->tahun_ajaran_id;
+            if (!$tahunAjaranId) {
+                throw ValidationException::withMessages([
+                    'tahun_ajaran_id' => 'Tahun ajaran aktif tidak ditemukan.',
+                ]);
+            }
+
+            $recordsToSave[] = [
+                'murid' => $murid,
+                'status' => $status,
+                'tahun_ajaran_id' => $tahunAjaranId,
+            ];
+        }
+
+        $now = Carbon::now('Asia/Jakarta');
+        $today = $now->toDateString();
+
+        DB::transaction(function () use ($recordsToSave, $guru, $now, $today) {
+            foreach ($recordsToSave as $entry) {
+                $finalStatus = $entry['status'] === 'Hadir'
+                    ? Absensi::statusFromCheckInTime($now)
+                    : $entry['status'];
 
                 Absensi::updateOrCreate(
                     [
-                        'murid_id' => $muridId,
-                        'tanggal'  => $today,
+                        'murid_id' => $entry['murid']->id,
+                        'tanggal' => $today,
                     ],
                     [
-                        'user_id'    => Auth::id(), // Ambil ID guru yang sedang login
-                        'status'     => $finalStatus,
-                        'jam_datang' => (in_array($finalStatus, ['Hadir', 'Terlambat'])) ? $now : null,
-                        'keterangan' => '', // Bisa ditambahkan jika ada field keterangan
+                        'guru_id' => $guru->id,
+                        'tahun_ajaran_id' => $entry['tahun_ajaran_id'],
+                        'status' => $finalStatus,
+                        'jam_datang' => in_array($finalStatus, ['Hadir', 'Terlambat']) ? $now->format('H:i:s') : null,
+                        'waktu_absen' => $now->format('H:i:s'),
+                        'keterangan' => '',
                     ]
                 );
             }
-        }
+        });
 
-        // 4. Redirect ke halaman riwayat dengan pesan sukses
-        return redirect()->route('guru.riwayat.index')->with('success', 'Absensi hari ini berhasil disimpan!');
+        $redirectRoute = $request->routeIs('walikelas.*') ? 'walikelas.riwayat.index' : 'guru.riwayat.index';
+
+        return redirect()->route($redirectRoute)->with('success', 'Absensi hari ini berhasil disimpan!');
     }
 
     /**
-     * Menampilkan halaman riwayat absensi dengan paginasi.
+     * Menampilkan halaman riwayat absensi untuk kelas yang diampu guru.
      */
     public function riwayat()
     {
-        // Logika ini sudah benar
+        $guru = Auth::guard('guru')->user();
+        if (!$guru) {
+            return redirect()->route('login');
+        }
+
+        $activeYear = TahunAjaran::getActive();
+        $taughtClassIds = $this->getTaughtClasses($guru, $activeYear)->pluck('id');
+
         $absensi = Absensi::with(['murid.kelas'])
-                           ->latest('tanggal')
-                           ->paginate(15);
+            ->when($activeYear, fn ($q) => $q->where('tahun_ajaran_id', $activeYear->id))
+            ->whereHas('murid', fn ($q) => $q->whereIn('kelas_id', $taughtClassIds))
+            ->latest('tanggal')
+            ->paginate(15);
 
         return view('guru.riwayat.index', compact('absensi'));
     }

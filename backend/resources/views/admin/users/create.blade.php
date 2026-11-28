@@ -23,8 +23,8 @@
                     </div>
 
                     <div class="col-md-6">
-                        <label class="form-label">Email</label>
-                        <input type="email" name="email" class="form-control @error('email') is-invalid @enderror" value="{{ old('email') }}">
+                        <label class="form-label">Email <span class="text-danger">*</span></label>
+                        <input type="email" name="email" class="form-control @error('email') is-invalid @enderror" value="{{ old('email') }}" required>
                         @error('email')<div class="invalid-feedback">{{ $message }}</div>@enderror
                     </div>
                     <div class="col-md-6">
@@ -40,20 +40,21 @@
                     </div>
 
                     <div class="col-md-6">
-                        <label class="form-label">Password</label>
+                        <label class="form-label">Password <span class="text-danger">*</span></label>
                         <input type="password" name="password" class="form-control @error('password') is-invalid @enderror" required>
                         @error('password')<div class="invalid-feedback">{{ $message }}</div>@enderror
                     </div>
 
                     <div class="col-md-6">
-                        <label class="form-label">Role</label>
-                        <select name="roles[]" class="form-select @error('roles') is-invalid @enderror" multiple required>
+                        <label class="form-label">Role <span class="text-danger">*</span></label>
+                        <select name="roles[]" class="form-select @error('roles') is-invalid @enderror @error('roles.*') is-invalid @enderror" multiple required>
                             @foreach($roles as $role)
-                                <option value="{{ $role->id }}">{{ $role->role_name }}</option>
+                                <option value="{{ $role->id }}" {{ in_array($role->id, old('roles', [])) ? 'selected' : '' }}>{{ $role->role_name }}</option>
                             @endforeach
                         </select>
                         <small class="text-muted">Tahan Ctrl (Windows) / Cmd (Mac) untuk memilih lebih dari satu.</small>
                         @error('roles')<div class="invalid-feedback d-block">{{ $message }}</div>@enderror
+                        @error('roles.*')<div class="invalid-feedback d-block">{{ $message }}</div>@enderror
                     </div>
                 </div>
 

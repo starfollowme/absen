@@ -3,159 +3,182 @@
 namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
-use App\Models\User;
-use App\Models\Kelas;
+use App\Models\Admin;
 use App\Models\Role;
-use Illuminate\Http\Request;
 use Illuminate\Http\RedirectResponse;
-use Illuminate\View\View;
+use Illuminate\Http\Request;
+use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
-use Illuminate\Support\Facades\Auth;
+use Illuminate\View\View;
 
 class UserController extends Controller
 {
     /**
-     * Tampilkan daftar user.
-     * @param Request $request
-     * @return View
+     * Roles permitted for admin panel accounts.
+     *
+     * @var array<int, string>
+     */
+    private const ADMIN_PANEL_ROLES = ['super-admin', 'super_admin', 'admin'];
+
+    /**
+     * Retrieve only roles valid for the Admin panel.
+     */
+    private function getAdminRoles(): Collection
+    {
+        return Role::whereIn('role_name', self::ADMIN_PANEL_ROLES)
+            ->orderBy('role_name')
+            ->get();
+    }
+
+    /**
+     * Tampilkan daftar user admin.
      */
     public function index(Request $request): View
     {
-        $query = User::with('roles');
-        
-        // Filter berdasarkan role
+        $query = Admin::with('roles');
+
+        // Filter berdasarkan role admin
         if ($request->filled('role')) {
-            $query->whereHas('roles', function($q) use ($request) {
+            $query->whereHas('roles', function ($q) use ($request) {
                 $q->where('role_name', $request->role);
             });
         }
-        
-        // Filter berdasarkan kelas (untuk siswa)
-        if ($request->filled('kelas_id')) {
-            $query->where('kelas_id', $request->kelas_id);
-        }
-        
+
         // Search berdasarkan nama, NIP, atau email
         if ($request->filled('search')) {
             $search = $request->search;
-            $query->where(function($q) use ($search) {
-                $q->where('name', 'like', "%{$search}%")
+            $query->where(function ($q) use ($search) {
+                $q->where('nama', 'like', "%{$search}%")
                   ->orWhere('nip', 'like', "%{$search}%")
                   ->orWhere('email', 'like', "%{$search}%");
             });
         }
-        
+
         $users = $query->latest()->paginate(10);
-        $roles = Role::orderBy('role_name')->get();
-        $kelasList = Kelas::orderBy('nama_kelas')->get();
-        
-        // Preserve query parameters for pagination
+        $roles = $this->getAdminRoles();
+
         $users->appends($request->query());
-        
-        return view('admin.users.index', compact('users', 'roles', 'kelasList'));
+
+        return view('admin.users.index', compact('users', 'roles'));
     }
 
     /**
-     * Form tambah user.
+     * Form tambah admin.
      */
-    public function create()
+    public function create(): View
     {
-        $roles = Role::orderBy('role_name')->get();
+        $roles = $this->getAdminRoles();
+
         return view('admin.users.create', compact('roles'));
     }
 
     /**
-     * Simpan user baru.
+     * Simpan admin baru.
      */
-    public function store(Request $request)
+    public function store(Request $request): RedirectResponse
     {
+        if ($request->filled('nama') && !$request->filled('name')) {
+            $request->merge(['name' => $request->input('nama')]);
+        }
+
+        $allowedRoleIds = $this->getAdminRoles()->pluck('id')->all();
+
         $validated = $request->validate([
-            'name' => ['required', 'string', 'max:255'],
-            'nip' => ['required', 'string', 'max:50', 'unique:users,nip'],
-            'email' => ['nullable', 'email', 'max:255', 'unique:users,email'],
+            'name' => ['required', 'string', 'max:100'],
+            'nip' => ['required', 'string', 'max:20', 'unique:admins,nip'],
+            'email' => ['required', 'email', 'max:255', 'unique:admins,email'],
             'password' => ['required', 'string', 'min:6'],
-            'no_telp' => ['nullable', 'string', 'max:30'],
-            'alamat' => ['nullable', 'string', 'max:255'],
+            'no_telp' => ['nullable', 'string', 'max:15'],
+            'alamat' => ['nullable', 'string', 'max:500'],
             'roles' => ['required', 'array', 'min:1'],
-            'roles.*' => ['integer', Rule::exists('roles', 'id')],
+            'roles.*' => ['integer', Rule::in($allowedRoleIds)],
         ]);
 
         DB::transaction(function () use ($validated) {
-            $user = User::create([
-                'name' => $validated['name'],
+            $admin = Admin::create([
+                'nama' => $validated['name'],
                 'nip' => $validated['nip'],
-                'email' => $validated['email'] ?? null,
+                'email' => $validated['email'],
                 'password' => $validated['password'],
                 'no_telp' => $validated['no_telp'] ?? null,
                 'alamat' => $validated['alamat'] ?? null,
             ]);
 
-            $user->roles()->sync($validated['roles']);
+            $admin->roles()->sync($validated['roles']);
         });
 
-        return redirect()->route('admin.users.index')->with('success', 'User berhasil dibuat');
+        return redirect()->route('admin.users.index')->with('success', 'User admin berhasil dibuat');
     }
 
     /**
-     * Form edit user.
+     * Form edit admin.
      */
-    public function edit(User $user)
+    public function edit(Admin $user): View
     {
-        $roles = Role::orderBy('role_name')->get();
+        $roles = $this->getAdminRoles();
         $selectedRoles = $user->roles()->pluck('roles.id')->toArray();
+
         return view('admin.users.edit', compact('user', 'roles', 'selectedRoles'));
     }
 
     /**
-     * Update user.
+     * Update admin.
      */
-    public function update(Request $request, User $user)
+    public function update(Request $request, Admin $user): RedirectResponse
     {
+        if ($request->filled('nama') && !$request->filled('name')) {
+            $request->merge(['name' => $request->input('nama')]);
+        }
+
+        $allowedRoleIds = $this->getAdminRoles()->pluck('id')->all();
+
         $validated = $request->validate([
-            'name' => ['required', 'string', 'max:255'],
-            'nip' => ['required', 'string', 'max:50', Rule::unique('users', 'nip')->ignore($user->id)],
-            'email' => ['nullable', 'email', 'max:255', Rule::unique('users', 'email')->ignore($user->id)],
+            'name' => ['required', 'string', 'max:100'],
+            'nip' => ['required', 'string', 'max:20', Rule::unique('admins', 'nip')->ignore($user->id)],
+            'email' => ['required', 'email', 'max:255', Rule::unique('admins', 'email')->ignore($user->id)],
             'password' => ['nullable', 'string', 'min:6'],
-            'no_telp' => ['nullable', 'string', 'max:30'],
-            'alamat' => ['nullable', 'string', 'max:255'],
+            'no_telp' => ['nullable', 'string', 'max:15'],
+            'alamat' => ['nullable', 'string', 'max:500'],
             'roles' => ['required', 'array', 'min:1'],
-            'roles.*' => ['integer', Rule::exists('roles', 'id')],
+            'roles.*' => ['integer', Rule::in($allowedRoleIds)],
         ]);
 
         DB::transaction(function () use ($user, $validated) {
-            $user->update([
-                'name' => $validated['name'],
+            $updateData = [
+                'nama' => $validated['name'],
                 'nip' => $validated['nip'],
-                'email' => $validated['email'] ?? null,
-                // only set if provided
-                'password' => $validated['password'] ?? $user->password,
+                'email' => $validated['email'],
                 'no_telp' => $validated['no_telp'] ?? null,
                 'alamat' => $validated['alamat'] ?? null,
-            ]);
+            ];
 
+            if (!empty($validated['password'])) {
+                $updateData['password'] = $validated['password'];
+            }
+
+            $user->update($updateData);
             $user->roles()->sync($validated['roles']);
         });
 
-        return redirect()->route('admin.users.index')->with('success', 'User berhasil diperbarui');
+        return redirect()->route('admin.users.index')->with('success', 'User admin berhasil diperbarui');
     }
 
     /**
-     * Hapus user.
-     * @param User $user
-     * @return RedirectResponse
+     * Hapus admin.
      */
-    public function destroy(User $user): RedirectResponse
+    public function destroy(Admin $user): RedirectResponse
     {
-        // Cegah menghapus diri sendiri secara tidak sengaja
-        /** @var User|null $currentUser */
-        $currentUser = Auth::user();
-        if ($currentUser && $currentUser->id === $user->id) {
+        $currentAdmin = Auth::guard('admin')->user();
+        if ($currentAdmin && $currentAdmin->id === $user->id) {
             return back()->with('error', 'Tidak dapat menghapus akun Anda sendiri.');
         }
 
+        $user->roles()->detach();
         $user->delete();
-        return redirect()->route('admin.users.index')->with('success', 'User berhasil dihapus');
+
+        return redirect()->route('admin.users.index')->with('success', 'User admin berhasil dihapus');
     }
 }
 

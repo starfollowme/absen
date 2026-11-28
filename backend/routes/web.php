@@ -138,7 +138,7 @@ Route::middleware(['murid.auth'])
     });
 
 // Tambahkan route admin untuk penugasan guru mapel
-Route::middleware(['web','auth','role:super-admin'])->prefix('admin')->group(function () {
+Route::middleware(['web', 'admin.auth'])->prefix('admin')->group(function () {
     Route::get('/assignments', [TeachingAssignmentController::class, 'index'])->name('admin.assignments.index');
     Route::post('/assignments', [TeachingAssignmentController::class, 'store'])->name('admin.assignments.store');
     Route::patch('/assignments/{id}/toggle', [TeachingAssignmentController::class, 'toggle'])->name('admin.assignments.toggle');

@@ -4,9 +4,10 @@ namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
 use App\Models\Absensi;
+use App\Models\Guru;
 use App\Models\Kelas;
 use App\Models\Murid;
-use App\Models\User;
+use App\Models\TahunAjaran;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Carbon\Carbon;
@@ -30,19 +31,25 @@ class DashboardController extends Controller
             return redirect()->route('login');
         }
 
-        // Menggunakan Eloquent Model untuk mengambil data (lebih bersih dan standar)
-        // Menghitung total guru (users yang bukan super admin)
-        $totalGuru = User::whereHas('roles', function($query) {
-            $query->whereIn('role_name', ['guru', 'walikelas']);
-        })->count();
+        $activeYear = TahunAjaran::getActive();
 
-        $totalMurid = Murid::count();
-        $totalKelas = Kelas::count();
+        $totalGuru = Guru::count();
+
+        $totalMurid = Murid::query()
+            ->when($activeYear, fn ($q) => $q->where('tahun_ajaran_id', $activeYear->id))
+            ->active()
+            ->count();
+
+        $totalKelas = Kelas::query()
+            ->when($activeYear, fn ($q) => $q->where('tahun_ajaran_id', $activeYear->id))
+            ->count();
 
         // Menghitung absensi hari ini
-        $hadirHariIni = Absensi::whereDate('tanggal', $today->toDateString())
-                               ->whereIn('status', ['Hadir', 'Terlambat'])
-                               ->count();
+        $hadirHariIni = Absensi::query()
+            ->when($activeYear, fn ($q) => $q->where('tahun_ajaran_id', $activeYear->id))
+            ->whereDate('tanggal', $today->toDateString())
+            ->whereIn('status', ['Hadir', 'Terlambat'])
+            ->count();
 
         // Menghitung persentase, aman dari pembagian dengan nol
         $persentaseAbsensi = 0;
@@ -55,21 +62,29 @@ class DashboardController extends Controller
         $filterJurusan = $request->get('jurusan');
         $filterKelas = $request->get('kelas_id');
 
-        // Base query for filtered data
-        $kelasQuery = Kelas::with(['murid', 'waliKelas']);
-        $muridQuery = Murid::with(['kelas']);
+        // Base query for filtered data scoped to active academic year
+        $kelasQuery = Kelas::with([
+            'murid' => fn ($q) => $q->active(),
+            'activeWaliKelasAssignment' => fn ($q) => $q
+                ->when($activeYear, fn ($yq) => $yq->where('tahun_ajaran_id', $activeYear->id))
+                ->with('guru'),
+        ])->when($activeYear, fn ($q) => $q->where('tahun_ajaran_id', $activeYear->id));
+
+        $muridQuery = Murid::with(['kelas'])
+            ->active()
+            ->when($activeYear, fn ($q) => $q->where('tahun_ajaran_id', $activeYear->id));
 
         // Apply filters if provided
         if ($filterTingkat) {
             $kelasQuery->where('tingkat', $filterTingkat);
-            $muridQuery->whereHas('kelas', function($q) use ($filterTingkat) {
+            $muridQuery->whereHas('kelas', function ($q) use ($filterTingkat) {
                 $q->where('tingkat', $filterTingkat);
             });
         }
 
         if ($filterJurusan) {
             $kelasQuery->where('jurusan', $filterJurusan);
-            $muridQuery->whereHas('kelas', function($q) use ($filterJurusan) {
+            $muridQuery->whereHas('kelas', function ($q) use ($filterJurusan) {
                 $q->where('jurusan', $filterJurusan);
             });
         }
@@ -83,47 +98,63 @@ class DashboardController extends Controller
         $filteredMurid = $muridQuery->get();
 
         // Get filter options for dropdowns
-        $tingkatList = Kelas::distinct()->pluck('tingkat')->filter()->sort()->values();
-        $jurusanList = Kelas::distinct()->pluck('jurusan')->filter()->sort()->values();
-        $kelasList = Kelas::orderBy('tingkat')->orderBy('nama_kelas')->get();
+        $tingkatList = Kelas::query()
+            ->when($activeYear, fn ($q) => $q->where('tahun_ajaran_id', $activeYear->id))
+            ->distinct()->pluck('tingkat')->filter()->sort()->values();
+        $jurusanList = Kelas::query()
+            ->when($activeYear, fn ($q) => $q->where('tahun_ajaran_id', $activeYear->id))
+            ->distinct()->pluck('jurusan')->filter()->sort()->values();
+        $kelasList = Kelas::with(['murid' => fn ($q) => $q->active()])
+            ->when($activeYear, fn ($q) => $q->where('tahun_ajaran_id', $activeYear->id))
+            ->orderBy('tingkat')->orderBy('nama_kelas')->get();
 
-        // Statistics by filter
+        // Statistics by filter using activeWaliKelasAssignment
+        $denganWali = $filteredKelas->filter(
+            fn (Kelas $kelas) => $kelas->activeWaliKelasAssignment->isNotEmpty()
+        )->count();
+
         $kelasStats = [
             'total' => $filteredKelas->count(),
-            'dengan_wali' => $filteredKelas->where('wali_kelas_id', '!=', null)->count(),
-            'tanpa_wali' => $filteredKelas->where('wali_kelas_id', null)->count(),
+            'dengan_wali' => $denganWali,
+            'tanpa_wali' => $filteredKelas->count() - $denganWali,
             'total_murid' => $filteredMurid->count(),
         ];
+
+        $hasMuridFilter = (bool) ($filterTingkat || $filterJurusan || $filterKelas);
+        $filteredMuridIds = $filteredMurid->pluck('id');
 
         // Data untuk chart absensi 7 hari terakhir (filtered jika ada)
         $chartData = [];
         for ($i = 6; $i >= 0; $i--) {
             $date = $today->copy()->subDays($i);
-            
-            $hadirQuery = Absensi::whereDate('tanggal', $date->toDateString())
-                                ->whereIn('status', ['Hadir', 'Terlambat']);
-            
+
+            $hadirQuery = Absensi::query()
+                ->when($activeYear, fn ($q) => $q->where('tahun_ajaran_id', $activeYear->id))
+                ->whereDate('tanggal', $date->toDateString())
+                ->whereIn('status', ['Hadir', 'Terlambat']);
+
             // Apply filter to chart data if murid filter is active
-            if ($filterTingkat || $filterJurusan || $filterKelas) {
-                $hadirQuery->whereIn('murid_id', $filteredMurid->pluck('id'));
+            if ($hasMuridFilter) {
+                $hadirQuery->whereIn('murid_id', $filteredMuridIds);
             }
-            
+
             $hadir = $hadirQuery->count();
             $chartData[] = [
                 'date' => $date->format('d/m'),
                 'hadir' => $hadir,
-                'total' => $filterTingkat || $filterJurusan || $filterKelas ? $filteredMurid->count() : $totalMurid
+                'total' => $hasMuridFilter ? $filteredMurid->count() : $totalMurid,
             ];
         }
 
-        
         // Distribusi status absensi hari ini (filtered)
-        $statusQuery = Absensi::whereDate('tanggal', $today->toDateString());
-        
-        if ($filterTingkat || $filterJurusan || $filterKelas) {
-            $statusQuery->whereIn('murid_id', $filteredMurid->pluck('id'));
+        $statusQuery = Absensi::query()
+            ->when($activeYear, fn ($q) => $q->where('tahun_ajaran_id', $activeYear->id))
+            ->whereDate('tanggal', $today->toDateString());
+
+        if ($hasMuridFilter) {
+            $statusQuery->whereIn('murid_id', $filteredMuridIds);
         }
-        
+
         $statusTodayCounts = [
             'Hadir' => (clone $statusQuery)->where('status', 'Hadir')->count(),
             'Terlambat' => (clone $statusQuery)->where('status', 'Terlambat')->count(),
@@ -134,17 +165,26 @@ class DashboardController extends Controller
 
         // Notifikasi berbasis data nyata
         $todayDate = $today->toDateString();
-        $latestToday = Absensi::whereDate('tanggal', $todayDate)
+        $latestToday = Absensi::query()
+            ->when($activeYear, fn ($q) => $q->where('tahun_ajaran_id', $activeYear->id))
+            ->whereDate('tanggal', $todayDate)
+            ->when($hasMuridFilter, fn ($q) => $q->whereIn('murid_id', $filteredMuridIds))
             ->latest('created_at')
             ->first();
 
-        $distinctAbsenToday = Absensi::whereDate('tanggal', $todayDate)
+        $distinctAbsenToday = Absensi::query()
+            ->when($activeYear, fn ($q) => $q->where('tahun_ajaran_id', $activeYear->id))
+            ->whereDate('tanggal', $todayDate)
+            ->when($hasMuridFilter, fn ($q) => $q->whereIn('murid_id', $filteredMuridIds))
             ->distinct('murid_id')
             ->count('murid_id');
-        $belumAbsen = max(($filterTingkat || $filterJurusan || $filterKelas ? $filteredMurid->count() : $totalMurid) - $distinctAbsenToday, 0);
+        $belumAbsen = max(($hasMuridFilter ? $filteredMurid->count() : $totalMurid) - $distinctAbsenToday, 0);
 
         $terlambatToday = $statusTodayCounts['Terlambat'];
-        $latestTerlambat = Absensi::whereDate('tanggal', $todayDate)
+        $latestTerlambat = Absensi::query()
+            ->when($activeYear, fn ($q) => $q->where('tahun_ajaran_id', $activeYear->id))
+            ->whereDate('tanggal', $todayDate)
+            ->when($hasMuridFilter, fn ($q) => $q->whereIn('murid_id', $filteredMuridIds))
             ->where('status', 'Terlambat')
             ->latest('created_at')
             ->first();

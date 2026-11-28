@@ -17,7 +17,7 @@ return Application::configure(basePath: dirname(__DIR__))
         $middleware->alias([
             'role' => \App\Http\Middleware\RoleMiddleware::class,
             'auth' => \App\Http\Middleware\Authenticate::class,
-            'murid.auth' => \App\Http\Middleware\MuridAuthMiddleware::class,
+            'murid.auth' => \App\Http\Middleware\MuridAuth::class,
             'admin.auth' => \App\Http\Middleware\AdminAuth::class,
             'guru.auth' => \App\Http\Middleware\GuruAuth::class,
         ]);
