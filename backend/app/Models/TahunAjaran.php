@@ -76,6 +76,14 @@ class TahunAjaran extends Model
     {
         return $this->hasMany(WaliKelasAssignment::class, 'tahun_ajaran_id');
     }
+
+    /**
+     * Relasi ke GuruMapelAssignment
+     */
+    public function guruMapelAssignments(): HasMany
+    {
+        return $this->hasMany(GuruMapelAssignment::class, 'tahun_ajaran_id');
+    }
     
     /**
      * Scope untuk tahun ajaran aktif
@@ -153,5 +161,92 @@ class TahunAjaran extends Model
         } else {
             return 'Tidak Aktif';
         }
+    }
+
+    /**
+     * Tentukan apakah periode akademik sudah lewat terhadap tahun aktif atau tahun kalender.
+     */
+    public function isArchived(?self $activeYear = null): bool
+    {
+        if ($this->is_active) {
+            return false;
+        }
+
+        $referenceActive = func_num_args() === 0 ? static::getActive() : $activeYear;
+        if ($referenceActive !== null) {
+            return (int) $this->tahun_mulai < (int) $referenceActive->tahun_mulai;
+        }
+
+        return (int) $this->tahun_selesai < Carbon::now('Asia/Jakarta')->year;
+    }
+
+    /**
+     * Tentukan apakah periode ini aman diaktifkan sebagai target rollover atau pemulihan.
+     */
+    public function canActivate(?self $activeYear = null): bool
+    {
+        if ($this->is_active) {
+            return false;
+        }
+
+        $referenceActive = func_num_args() === 0 ? static::getActive() : $activeYear;
+
+        return ! $this->isArchived($referenceActive);
+    }
+
+    /**
+     * Label status siklus hidup periode akademik yang eksplisit untuk antarmuka admin.
+     */
+    public function lifecycleStatus(?self $activeYear = null): string
+    {
+        if ($this->is_active) {
+            return 'Aktif';
+        }
+
+        $referenceActive = func_num_args() === 0 ? static::getActive() : $activeYear;
+
+        if ($this->isArchived($referenceActive)) {
+            return 'Arsip';
+        }
+
+        if ($referenceActive !== null && (int) $this->tahun_mulai > (int) $referenceActive->tahun_mulai) {
+            return 'Akan Datang';
+        }
+
+        if (Carbon::now('Asia/Jakarta')->year < (int) $this->tahun_mulai) {
+            return 'Akan Datang';
+        }
+
+        return 'Nonaktif';
+    }
+
+    /**
+     * Periksa apakah tahun ajaran memiliki data terkait sebelum diizinkan dihapus.
+     */
+    public function hasRelatedData(): bool
+    {
+        $relations = [
+            'kelas_count' => fn (): bool => $this->kelas()->exists(),
+            'murid_count' => fn (): bool => $this->murid()->exists(),
+            'absensi_count' => fn (): bool => $this->absensi()->exists(),
+            'wali_kelas_assignments_count' => fn (): bool => $this->waliKelasAssignments()->exists(),
+            'guru_mapel_assignments_count' => fn (): bool => $this->guruMapelAssignments()->exists(),
+        ];
+
+        foreach ($relations as $countAttribute => $existsQuery) {
+            if (array_key_exists($countAttribute, $this->attributes)) {
+                if ((int) $this->attributes[$countAttribute] > 0) {
+                    return true;
+                }
+
+                continue;
+            }
+
+            if ($existsQuery()) {
+                return true;
+            }
+        }
+
+        return false;
     }
 }

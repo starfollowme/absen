@@ -402,6 +402,178 @@ class HibernationService
     }
 
     /**
+     * Hitung ringkasan dry-run dampak pergantian ke tahun ajaran target tanpa mengubah data.
+     *
+     * @return array<string, mixed>
+     */
+    public function previewRollover(int $targetYearId): array
+    {
+        $targetYear = TahunAjaran::findOrFail($targetYearId);
+        $previousYear = $this->getPreviousAcademicYear($targetYear);
+
+        $preview = [
+            'has_previous_year' => false,
+            'previous_year_id' => null,
+            'previous_year_name' => null,
+            'classes_to_copy' => 0,
+            'wali_to_migrate' => 0,
+            'guru_mapel_to_deactivate' => 0,
+            'promote_10_to_11' => 0,
+            'promote_11_to_12' => 0,
+            'graduate_12' => 0,
+            'unmatched_students' => 0,
+            'unmatched_classes' => [],
+        ];
+
+        if (! $previousYear) {
+            return $preview;
+        }
+
+        $previousClasses = Kelas::where('tahun_ajaran_id', $previousYear->id)
+            ->whereIn('tingkat', ['10', '11', '12'])
+            ->orderBy('tingkat')
+            ->orderBy('nama_kelas')
+            ->get();
+
+        $existingTargetClasses = Kelas::where('tahun_ajaran_id', $targetYear->id)
+            ->orderBy('id')
+            ->get();
+
+        $existingByName = $existingTargetClasses->keyBy('nama_kelas');
+        $simulatedTargetClasses = $existingTargetClasses->values();
+        $classesToCopy = 0;
+
+        foreach ($previousClasses as $kelas) {
+            $existing = $existingByName->get($kelas->nama_kelas);
+            if (! $existing) {
+                $classesToCopy++;
+                $simulatedTargetClasses->push(new Kelas([
+                    'nama_kelas' => $kelas->nama_kelas,
+                    'jurusan' => $kelas->jurusan,
+                    'tingkat' => (string) $kelas->tingkat,
+                    'tahun_ajaran_id' => $targetYear->id,
+                    'is_hibernated' => false,
+                ]));
+            } elseif ($existing->is_hibernated) {
+                $classesToCopy++;
+            }
+        }
+
+        $simulatedLookup = [];
+        foreach ($simulatedTargetClasses as $candidate) {
+            $simulatedLookup[$this->classMatchKey($candidate)] = true;
+        }
+
+        $waliToMigrate = 0;
+        $occupiedSimulatedKeys = [];
+        $previousWaliAssignments = WaliKelasAssignment::where('tahun_ajaran_id', $previousYear->id)
+            ->where('is_active', true)
+            ->with(['guru', 'kelas'])
+            ->get();
+
+        foreach ($previousWaliAssignments as $assignment) {
+            if (! $assignment->guru || ! $assignment->kelas) {
+                continue;
+            }
+
+            $key = $this->classMatchKey($assignment->kelas);
+            if (! isset($simulatedLookup[$key]) || isset($occupiedSimulatedKeys[$key])) {
+                continue;
+            }
+
+            $occupiedSimulatedKeys[$key] = true;
+            $waliToMigrate++;
+        }
+
+        $guruMapelToDeactivate = GuruMapelAssignment::where('tahun_ajaran_id', $previousYear->id)
+            ->where('is_active', true)
+            ->count();
+
+        $promote10To11 = 0;
+        $promote11To12 = 0;
+        $graduate12 = 0;
+        $unmatchedStudents = 0;
+        $unmatchedByClass = [];
+        $promotionCache = [];
+
+        $activeStudents = Murid::where('tahun_ajaran_id', $previousYear->id)
+            ->where('status', 'aktif')
+            ->with('kelas')
+            ->get();
+
+        foreach ($activeStudents as $murid) {
+            $oldKelas = $murid->kelas;
+            if (! $oldKelas) {
+                continue;
+            }
+
+            $oldTingkat = (int) $oldKelas->tingkat;
+            if ($oldTingkat === 12) {
+                $graduate12++;
+
+                continue;
+            }
+
+            if ($oldTingkat !== 10 && $oldTingkat !== 11) {
+                continue;
+            }
+
+            $targetTingkat = $oldTingkat + 1;
+            if (! array_key_exists($oldKelas->id, $promotionCache)) {
+                $promotionCache[$oldKelas->id] = $this->matchTargetClassInCandidates(
+                    $oldKelas,
+                    $simulatedTargetClasses,
+                    $targetTingkat
+                );
+            }
+
+            if ($promotionCache[$oldKelas->id]) {
+                if ($oldTingkat === 10) {
+                    $promote10To11++;
+                } else {
+                    $promote11To12++;
+                }
+
+                continue;
+            }
+
+            $unmatchedStudents++;
+            if (! isset($unmatchedByClass[$oldKelas->id])) {
+                $unmatchedByClass[$oldKelas->id] = [
+                    'nama_kelas' => $oldKelas->nama_kelas,
+                    'target_tingkat' => $targetTingkat,
+                    'student_count' => 0,
+                ];
+            }
+            $unmatchedByClass[$oldKelas->id]['student_count']++;
+        }
+
+        return [
+            'has_previous_year' => true,
+            'previous_year_id' => $previousYear->id,
+            'previous_year_name' => $previousYear->nama_tahun,
+            'classes_to_copy' => $classesToCopy,
+            'wali_to_migrate' => $waliToMigrate,
+            'guru_mapel_to_deactivate' => $guruMapelToDeactivate,
+            'promote_10_to_11' => $promote10To11,
+            'promote_11_to_12' => $promote11To12,
+            'graduate_12' => $graduate12,
+            'unmatched_students' => $unmatchedStudents,
+            'unmatched_classes' => array_values($unmatchedByClass),
+        ];
+    }
+
+    /**
+     * Kunci pencocokan kelas berdasarkan tingkat, nama_kelas, dan jurusan.
+     */
+    protected function classMatchKey(Kelas $kelas): string
+    {
+        $jurusan = $kelas->jurusan !== null && $kelas->jurusan !== '' ? (string) $kelas->jurusan : '';
+
+        return "{$kelas->tingkat}|{$kelas->nama_kelas}|{$jurusan}";
+    }
+
+    /**
      * Cari kelas tujuan kenaikan tingkat di tahun ajaran baru berdasarkan tingkat, jurusan, dan nomor rombel.
      */
     protected function findTargetClassForPromotion(Kelas $oldKelas, int $targetYearId, int $targetTingkat): ?Kelas
@@ -417,6 +589,30 @@ class HibernationService
             )
             ->orderBy('id')
             ->get();
+
+        return $this->matchTargetClassInCandidates($oldKelas, $candidates, $targetTingkat);
+    }
+
+    /**
+     * Cocokkan kelas tujuan kenaikan tingkat dari kumpulan kandidat kelas yang tersedia.
+     */
+    protected function matchTargetClassInCandidates(Kelas $oldKelas, Collection $allCandidates, int $targetTingkat): ?Kelas
+    {
+        $oldJurusan = $oldKelas->jurusan !== null && $oldKelas->jurusan !== ''
+            ? (string) $oldKelas->jurusan
+            : '';
+
+        $candidates = $allCandidates->filter(function (Kelas $candidate) use ($targetTingkat, $oldJurusan): bool {
+            if ((string) $candidate->tingkat !== (string) $targetTingkat) {
+                return false;
+            }
+
+            $candidateJurusan = $candidate->jurusan !== null && $candidate->jurusan !== ''
+                ? (string) $candidate->jurusan
+                : '';
+
+            return $candidateJurusan === $oldJurusan;
+        })->values();
 
         if ($candidates->isEmpty()) {
             return null;

@@ -42,7 +42,13 @@ class TahunAjaranController extends Controller
      */
     public function index(Request $request)
     {
-        $query = TahunAjaran::orderBy('tahun_mulai', 'desc');
+        $query = TahunAjaran::withCount([
+            'kelas',
+            'murid',
+            'absensi',
+            'waliKelasAssignments',
+            'guruMapelAssignments',
+        ])->orderBy('tahun_mulai', 'desc');
 
         // Filter berdasarkan status
         if ($request->filled('status')) {
@@ -56,7 +62,18 @@ class TahunAjaranController extends Controller
         $tahunAjaranList = $query->paginate(10);
         $activeTahunAjaran = TahunAjaran::getActive();
 
-        return view('admin.tahun-ajaran.index', compact('tahunAjaranList', 'activeTahunAjaran'));
+        $rolloverPreviews = [];
+        foreach ($tahunAjaranList as $tahunAjaran) {
+            if ($tahunAjaran->canActivate($activeTahunAjaran)) {
+                $rolloverPreviews[$tahunAjaran->id] = $this->hibernationService->previewRollover($tahunAjaran->id);
+            }
+        }
+
+        return view('admin.tahun-ajaran.index', compact(
+            'tahunAjaranList',
+            'activeTahunAjaran',
+            'rolloverPreviews'
+        ));
     }
 
     /**
@@ -94,11 +111,22 @@ class TahunAjaranController extends Controller
         try {
             DB::beginTransaction();
 
+            $autoActivate = $request->boolean('auto_activate');
+            $currentActive = $autoActivate ? TahunAjaran::getActive() : null;
+
+            if ($currentActive && (int) $request->tahun_mulai < (int) $currentActive->tahun_mulai) {
+                DB::rollBack();
+
+                return redirect()->back()
+                    ->with('error', "Tidak dapat mengaktifkan tahun ajaran lampau ({$request->tahun_mulai}/{$request->tahun_selesai}) saat tahun ajaran aktif adalah {$currentActive->nama_tahun}.")
+                    ->withInput();
+            }
+
             $tahunAjaran = new TahunAjaran();
             $tahunAjaran->tahun_mulai = $request->tahun_mulai;
             $tahunAjaran->tahun_selesai = $request->tahun_selesai;
             $tahunAjaran->deskripsi = $request->deskripsi;
-            $tahunAjaran->is_active = $request->boolean('auto_activate');
+            $tahunAjaran->is_active = false;
 
             // Generate nama tahun otomatis
             $tahunAjaran->generateNamaTahun();
@@ -112,8 +140,12 @@ class TahunAjaranController extends Controller
             $tahunAjaran->save();
 
             $activationResult = null;
-            // Jika auto activate, migrasi data dari tahun sebelumnya
-            if ($request->boolean('auto_activate')) {
+            // Jika auto activate, hibernasi tahun aktif sekarang lalu migrasi data dari tahun sebelumnya
+            if ($autoActivate) {
+                if ($currentActive) {
+                    $this->hibernationService->hibernateAcademicYear($currentActive->id);
+                }
+
                 $migrationOptions = [
                     'migrate_classes' => $request->boolean('migrate_classes'),
                     'migrate_students' => $request->boolean('migrate_students')
@@ -163,6 +195,11 @@ class TahunAjaranController extends Controller
             ->orderBy('tahun_mulai', 'desc')
             ->first();
 
+        $activeTahunAjaran = TahunAjaran::getActive();
+        $rolloverPreview = $tahunAjaran->canActivate($activeTahunAjaran)
+            ? $this->hibernationService->previewRollover($tahunAjaran->id)
+            : null;
+
         $statistics = [
             'total_kelas' => $tahunAjaran->kelas()->count(),
             'total_kelas_aktif' => $tahunAjaran->kelas()->where('is_hibernated', false)->count(),
@@ -173,7 +210,13 @@ class TahunAjaranController extends Controller
             'total_absensi' => $tahunAjaran->absensi()->count(),
         ];
 
-        return view('admin.tahun-ajaran.show', compact('tahunAjaran', 'statistics', 'previousYear'));
+        return view('admin.tahun-ajaran.show', compact(
+            'tahunAjaran',
+            'statistics',
+            'previousYear',
+            'activeTahunAjaran',
+            'rolloverPreview'
+        ));
     }
 
     /**
@@ -263,9 +306,23 @@ class TahunAjaranController extends Controller
             DB::beginTransaction();
 
             $tahunAjaran = TahunAjaran::findOrFail($id);
+            $currentActive = TahunAjaran::getActive();
+
+            if ($tahunAjaran->is_active) {
+                DB::rollBack();
+
+                return redirect()->back()
+                    ->with('info', "Tahun ajaran {$tahunAjaran->nama_tahun} sudah berstatus aktif.");
+            }
+
+            if (! $tahunAjaran->canActivate($currentActive)) {
+                DB::rollBack();
+
+                return redirect()->back()
+                    ->with('error', "Tahun ajaran arsip ({$tahunAjaran->nama_tahun}) tidak dapat diaktifkan kembali. Aktivasi hanya diperbolehkan untuk periode berikutnya atau pemulihan periode berjalan.");
+            }
 
             // Hibernasi tahun ajaran yang sedang aktif (jika ada)
-            $currentActive = TahunAjaran::getActive();
             if ($currentActive && $currentActive->id !== $tahunAjaran->id) {
                 $this->hibernationService->hibernateAcademicYear($currentActive->id);
             }
@@ -304,13 +361,27 @@ class TahunAjaranController extends Controller
     }
 
     /**
-     * Menghibernasi tahun ajaran.
+     * Menghibernasi tahun ajaran dengan konfirmasi eksplisit penutupan periode.
      */
-    public function hibernate($id)
+    public function hibernate(Request $request, $id)
     {
+        if (! $request->boolean('confirm_freeze')) {
+            return redirect()->back()
+                           ->with('error', 'Konfirmasi penutupan periode diperlukan sebelum menghibernasi tahun ajaran aktif.');
+        }
+
         try {
             DB::beginTransaction();
-            $result = $this->hibernationService->hibernateAcademicYear($id);
+            $tahunAjaran = TahunAjaran::findOrFail($id);
+
+            if (! $tahunAjaran->is_active) {
+                DB::rollBack();
+
+                return redirect()->back()
+                               ->with('warning', "Tahun ajaran {$tahunAjaran->nama_tahun} tidak sedang aktif sehingga tidak perlu dihibernasi.");
+            }
+
+            $result = $this->hibernationService->hibernateAcademicYear($tahunAjaran->id);
             DB::commit();
 
             return redirect()->back()
@@ -646,17 +717,16 @@ class TahunAjaranController extends Controller
 
             // Periksa apakah ini adalah tahun ajaran yang sedang aktif
             if ($tahunAjaran->is_active) {
+                DB::rollBack();
+
                 return redirect()->back()
                                ->with('error', 'Tidak dapat menghapus tahun ajaran yang sedang aktif.');
             }
 
             // Periksa apakah ada data terkait
-            $hasData = $tahunAjaran->kelas()->exists() ||
-                      $tahunAjaran->murid()->exists() ||
-                      $tahunAjaran->absensi()->exists() ||
-                      $tahunAjaran->waliKelasAssignments()->exists();
+            if ($tahunAjaran->hasRelatedData()) {
+                DB::rollBack();
 
-            if ($hasData) {
                 return redirect()->back()
                                ->with('error', 'Tidak dapat menghapus tahun ajaran karena memiliki data terkait (kelas, murid, absensi, dll).');
             }

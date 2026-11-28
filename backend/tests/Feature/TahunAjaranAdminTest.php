@@ -4,10 +4,12 @@ namespace Tests\Feature;
 
 use App\Models\Admin;
 use App\Models\Guru;
+use App\Models\GuruMapelAssignment;
 use App\Models\Kelas;
 use App\Models\Murid;
 use App\Models\TahunAjaran;
 use App\Models\WaliKelasAssignment;
+use App\Services\HibernationService;
 use Carbon\Carbon;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
@@ -438,5 +440,198 @@ class TahunAjaranAdminTest extends TestCase
 
         $this->assertTrue($year->isCurrent());
         $this->assertSame('Tidak Aktif', $year->status);
+    }
+
+    public function test_index_renders_lifecycle_badges_hides_activate_for_archived_year_and_hides_naked_hibernate(): void
+    {
+        Carbon::setTestNow(Carbon::create(2026, 11, 28, 9, 0, 0, 'Asia/Jakarta'));
+
+        $admin = $this->createAdmin();
+        $archivedYear = $this->createYear(2024, 2025, false);
+        $activeYear = $this->createYear(2025, 2026, true);
+        $upcomingYear = $this->createYear(2026, 2027, false);
+
+        $this->assertTrue($archivedYear->isArchived($activeYear));
+        $this->assertFalse($archivedYear->canActivate($activeYear));
+        $this->assertSame('Arsip', $archivedYear->lifecycleStatus($activeYear));
+
+        $this->assertFalse($activeYear->isArchived($activeYear));
+        $this->assertFalse($activeYear->canActivate($activeYear));
+        $this->assertSame('Aktif', $activeYear->lifecycleStatus($activeYear));
+
+        $this->assertFalse($upcomingYear->isArchived($activeYear));
+        $this->assertTrue($upcomingYear->canActivate($activeYear));
+        $this->assertSame('Akan Datang', $upcomingYear->lifecycleStatus($activeYear));
+
+        $response = $this->actingAs($admin, 'admin')
+            ->get(route('admin.tahun-ajaran.index'))
+            ->assertOk()
+            ->assertSee('Arsip')
+            ->assertSee('Aktif')
+            ->assertSee('Akan Datang')
+            ->assertSee('#activateYearModal-'.$upcomingYear->id, false)
+            ->assertDontSee('#activateYearModal-'.$archivedYear->id, false)
+            ->assertDontSee(route('admin.tahun-ajaran.activate', $archivedYear->id), false)
+            ->assertDontSee(route('admin.tahun-ajaran.hibernate', $activeYear->id), false);
+
+        $this->assertStringNotContainsString(
+            '<span class="badge bg-secondary-subtle text-secondary-emphasis">Tidak Aktif</span>',
+            $response->getContent()
+        );
+    }
+
+    public function test_preview_rollover_calculates_promotion_counts_unmatched_classes_and_renders_modal_in_index_and_show(): void
+    {
+        Carbon::setTestNow(Carbon::create(2026, 11, 28, 9, 0, 0, 'Asia/Jakarta'));
+
+        $admin = $this->createAdmin();
+        $activeYear = $this->createYear(2025, 2026, true);
+        $upcomingYear = $this->createYear(2026, 2027, false);
+
+        $kelas10 = $this->createClass($activeYear, '10 RPL 1', 'RPL', '10');
+        $kelas11 = $this->createClass($activeYear, '11 RPL 1', 'RPL', '11');
+        $kelas12 = $this->createClass($activeYear, '12 RPL 1', 'RPL', '12');
+        $kelas11Ak4 = $this->createClass($activeYear, '11 AK 4', 'AK', '11');
+
+        $this->createStudent($kelas10, $activeYear, '260001', 'Murid 10', 'aktif');
+        $this->createStudent($kelas11, $activeYear, '260002', 'Murid 11', 'aktif');
+        $this->createStudent($kelas12, $activeYear, '260003', 'Murid 12', 'aktif');
+        $this->createStudent($kelas11Ak4, $activeYear, '260004', 'Murid AK4 A', 'aktif');
+        $this->createStudent($kelas11Ak4, $activeYear, '260005', 'Murid AK4 B', 'aktif');
+        $this->createStudent($kelas12, $activeYear, '260006', 'Alumni', 'lulus', true);
+
+        $guru = $this->createGuru('0601', 'Wali Preview');
+        WaliKelasAssignment::create([
+            'guru_id' => $guru->id,
+            'kelas_id' => $kelas10->id,
+            'tahun_ajaran_id' => $activeYear->id,
+            'is_active' => true,
+            'is_hibernated' => false,
+        ]);
+
+        GuruMapelAssignment::create([
+            'guru_id' => $guru->id,
+            'kelas_id' => $kelas10->id,
+            'tahun_ajaran_id' => $activeYear->id,
+            'mapel' => 'Pemrograman Web',
+            'is_active' => true,
+        ]);
+
+        $preview = app(HibernationService::class)->previewRollover($upcomingYear->id);
+
+        $this->assertTrue($preview['has_previous_year']);
+        $this->assertSame('2025/2026', $preview['previous_year_name']);
+        $this->assertSame(4, $preview['classes_to_copy']);
+        $this->assertSame(1, $preview['wali_to_migrate']);
+        $this->assertSame(1, $preview['guru_mapel_to_deactivate']);
+        $this->assertSame(1, $preview['promote_10_to_11']);
+        $this->assertSame(1, $preview['promote_11_to_12']);
+        $this->assertSame(1, $preview['graduate_12']);
+        $this->assertSame(2, $preview['unmatched_students']);
+        $this->assertCount(1, $preview['unmatched_classes']);
+        $this->assertSame('11 AK 4', $preview['unmatched_classes'][0]['nama_kelas']);
+        $this->assertSame(12, $preview['unmatched_classes'][0]['target_tingkat']);
+        $this->assertSame(2, $preview['unmatched_classes'][0]['student_count']);
+
+        $this->actingAs($admin, 'admin');
+
+        $this->get(route('admin.tahun-ajaran.index'))
+            ->assertOk()
+            ->assertSee('Konfirmasi Pergantian Tahun Ajaran')
+            ->assertSee(route('admin.tahun-ajaran.activate', $upcomingYear->id), false)
+            ->assertSee('11 AK 4');
+
+        $this->get(route('admin.tahun-ajaran.show', $upcomingYear->id))
+            ->assertOk()
+            ->assertSee('Akan Datang')
+            ->assertSee('#activateYearModal-'.$upcomingYear->id, false)
+            ->assertSee('11 AK 4');
+
+        $this->get(route('admin.tahun-ajaran.show', $activeYear->id))
+            ->assertOk()
+            ->assertSee('#freezePeriodModal', false)
+            ->assertSee('Tutup Periode (Darurat)');
+    }
+
+    public function test_activate_and_store_auto_activate_reject_archived_past_academic_years(): void
+    {
+        $admin = $this->createAdmin();
+        $archivedYear = $this->createYear(2024, 2025, false);
+        $activeYear = $this->createYear(2025, 2026, true);
+
+        $kelas = $this->createClass($activeYear, '11 RPL 1', 'RPL', '11');
+        $student = $this->createStudent($kelas, $activeYear, '260101', 'Siswa Tetap Aktif', 'aktif', false);
+
+        $this->actingAs($admin, 'admin');
+
+        $this->from(route('admin.tahun-ajaran.index'))
+            ->post(route('admin.tahun-ajaran.activate', $archivedYear->id))
+            ->assertRedirect(route('admin.tahun-ajaran.index'))
+            ->assertSessionHas('error');
+
+        $this->assertTrue($activeYear->fresh()->is_active);
+        $this->assertFalse($archivedYear->fresh()->is_active);
+        $this->assertFalse((bool) $kelas->fresh()->is_hibernated);
+        $this->assertFalse((bool) $student->fresh()->is_hibernated);
+
+        $this->from(route('admin.tahun-ajaran.create'))
+            ->post(route('admin.tahun-ajaran.store'), [
+                'tahun_mulai' => 2023,
+                'tahun_selesai' => 2024,
+                'deskripsi' => 'Percobaan aktivasi tahun lama',
+                'auto_activate' => 1,
+                'migrate_classes' => 1,
+                'migrate_students' => 1,
+            ])
+            ->assertRedirect(route('admin.tahun-ajaran.create'))
+            ->assertSessionHas('error');
+
+        $this->assertTrue($activeYear->fresh()->is_active);
+        $this->assertFalse((bool) $student->fresh()->is_hibernated);
+        $this->assertDatabaseMissing('tahun_ajaran', ['nama_tahun' => '2023/2024']);
+
+        $this->post(route('admin.tahun-ajaran.store'), [
+            'tahun_mulai' => 2023,
+            'tahun_selesai' => 2024,
+            'deskripsi' => 'Arsip pasif',
+            'auto_activate' => 0,
+        ])
+            ->assertRedirect(route('admin.tahun-ajaran.index'))
+            ->assertSessionHas('success');
+
+        $this->assertTrue($activeYear->fresh()->is_active);
+        $this->assertDatabaseHas('tahun_ajaran', [
+            'nama_tahun' => '2023/2024',
+            'is_active' => false,
+        ]);
+    }
+
+    public function test_hibernate_requires_explicit_confirm_freeze_and_works_when_confirmed(): void
+    {
+        $admin = $this->createAdmin();
+        $activeYear = $this->createYear(2025, 2026, true);
+        $kelas = $this->createClass($activeYear, '10 PPLG 1', 'RPL', '10');
+        $student = $this->createStudent($kelas, $activeYear, '260201', 'Siswa Uji Freeze', 'aktif', false);
+
+        $this->actingAs($admin, 'admin');
+
+        $this->from(route('admin.tahun-ajaran.show', $activeYear->id))
+            ->post(route('admin.tahun-ajaran.hibernate', $activeYear->id))
+            ->assertRedirect(route('admin.tahun-ajaran.show', $activeYear->id))
+            ->assertSessionHas('error');
+
+        $this->assertTrue($activeYear->fresh()->is_active);
+        $this->assertFalse((bool) $student->fresh()->is_hibernated);
+
+        $this->from(route('admin.tahun-ajaran.show', $activeYear->id))
+            ->post(route('admin.tahun-ajaran.hibernate', $activeYear->id), [
+                'confirm_freeze' => '1',
+            ])
+            ->assertRedirect(route('admin.tahun-ajaran.show', $activeYear->id))
+            ->assertSessionHas('success');
+
+        $this->assertFalse($activeYear->fresh()->is_active);
+        $this->assertTrue((bool) $kelas->fresh()->is_hibernated);
+        $this->assertTrue((bool) $student->fresh()->is_hibernated);
     }
 }

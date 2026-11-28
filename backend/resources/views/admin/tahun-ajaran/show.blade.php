@@ -46,13 +46,18 @@
                             <td>{{ $tahunAjaran->deskripsi ?: '-' }}</td>
                         </tr>
                         <tr>
+                            @php
+                                $lifecycle = $tahunAjaran->lifecycleStatus($activeTahunAjaran);
+                                $badgeClasses = match ($lifecycle) {
+                                    'Aktif' => 'bg-success-subtle text-success-emphasis',
+                                    'Akan Datang' => 'bg-primary-subtle text-primary-emphasis',
+                                    'Arsip' => 'bg-secondary-subtle text-secondary-emphasis',
+                                    default => 'bg-warning-subtle text-warning-emphasis',
+                                };
+                            @endphp
                             <th class="text-muted">Status</th>
                             <td>
-                                @if($tahunAjaran->is_active)
-                                    <span class="badge bg-success-subtle text-success-emphasis">Aktif</span>
-                                @else
-                                    <span class="badge bg-secondary-subtle text-secondary-emphasis">{{ $tahunAjaran->status }}</span>
-                                @endif
+                                <span class="badge {{ $badgeClasses }}">{{ $lifecycle }}</span>
                             </td>
                         </tr>
                         <tr>
@@ -125,22 +130,13 @@
                     </div>
 
                     <div class="mt-4 pt-3 border-top d-flex flex-wrap gap-2">
-                        @if(!$tahunAjaran->is_active)
-                        <form action="{{ route('admin.tahun-ajaran.activate', $tahunAjaran->id) }}" method="POST" class="d-inline">
-                            @csrf
-                            <button type="submit" class="btn btn-success" onclick="return confirm('Yakin ingin mengaktifkan tahun ajaran ini?')">
-                                <i class="fas fa-check me-1" aria-hidden="true"></i> Aktifkan
-                            </button>
-                        </form>
-                        @endif
-
-                        @if($tahunAjaran->is_active && !$tahunAjaran->is_hibernated)
-                        <form action="{{ route('admin.tahun-ajaran.hibernate', $tahunAjaran->id) }}" method="POST" class="d-inline">
-                            @csrf
-                            <button type="submit" class="btn btn-outline-secondary" onclick="return confirm('Yakin ingin menghibernasi tahun ajaran ini?')">
-                                <i class="fas fa-snowflake me-1" aria-hidden="true"></i> Hibernasi
-                            </button>
-                        </form>
+                        @if($tahunAjaran->canActivate($activeTahunAjaran))
+                        <button type="button"
+                                class="btn btn-success"
+                                data-bs-toggle="modal"
+                                data-bs-target="#activateYearModal-{{ $tahunAjaran->id }}">
+                            <i class="fas fa-check me-1" aria-hidden="true"></i> Aktifkan
+                        </button>
                         @endif
 
                         @if($tahunAjaran->is_active)
@@ -155,7 +151,16 @@
                         </a>
                         @endif
 
-                        @if(!$tahunAjaran->is_active)
+                        @if($tahunAjaran->is_active)
+                        <button type="button"
+                                class="btn btn-outline-danger ms-md-auto"
+                                data-bs-toggle="modal"
+                                data-bs-target="#freezePeriodModal">
+                            <i class="fas fa-snowflake me-1" aria-hidden="true"></i> Tutup Periode (Darurat)
+                        </button>
+                        @endif
+
+                        @if(!$tahunAjaran->is_active && !$tahunAjaran->hasRelatedData())
                         <form action="{{ route('admin.tahun-ajaran.destroy', $tahunAjaran->id) }}" method="POST" class="d-inline">
                             @csrf
                             @method('DELETE')
@@ -265,5 +270,53 @@
             </div>
         </div>
     </div>
+
+    @if($tahunAjaran->canActivate($activeTahunAjaran))
+        @include('admin.tahun-ajaran.partials._activate-modal', [
+            'tahunAjaran' => $tahunAjaran,
+            'preview' => $rolloverPreview,
+        ])
+    @endif
+
+    @if($tahunAjaran->is_active)
+        <div class="modal fade" id="freezePeriodModal" tabindex="-1" aria-labelledby="freezePeriodModalLabel" aria-hidden="true">
+            <div class="modal-dialog">
+                <div class="modal-content">
+                    <form action="{{ route('admin.tahun-ajaran.hibernate', $tahunAjaran->id) }}" method="POST">
+                        @csrf
+                        <div class="modal-header">
+                            <h5 class="modal-title fw-bold text-danger" id="freezePeriodModalLabel">
+                                Tutup Periode Akademik (Darurat)
+                            </h5>
+                            <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Tutup"></button>
+                        </div>
+                        <div class="modal-body">
+                            <div class="alert alert-danger mb-3">
+                                Menghibernasi <strong>{{ $tahunAjaran->nama_tahun }}</strong> tanpa tahun pengganti akan
+                                menonaktifkan seluruh kelas, akses mengajar guru, dan akses login murid hingga ada tahun
+                                ajaran yang diaktifkan kembali.
+                            </div>
+                            <p class="small text-muted mb-3">
+                                Untuk pergantian tahun ajaran normal, langsung klik <strong>Aktifkan</strong> pada tahun
+                                ajaran berikutnya karena proses tersebut otomatis mengarsipkan periode lama.
+                            </p>
+                            <div class="form-check">
+                                <input class="form-check-input" type="checkbox" name="confirm_freeze" value="1" id="confirmFreezeCheck" required>
+                                <label class="form-check-label fw-semibold" for="confirmFreezeCheck">
+                                    Saya paham seluruh layanan absensi periode {{ $tahunAjaran->nama_tahun }} akan dibekukan.
+                                </label>
+                            </div>
+                        </div>
+                        <div class="modal-footer">
+                            <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Batal</button>
+                            <button type="submit" class="btn btn-danger">
+                                <i class="fas fa-snowflake me-1" aria-hidden="true"></i> Bekukan Periode
+                            </button>
+                        </div>
+                    </form>
+                </div>
+            </div>
+        </div>
+    @endif
 </div>
 @endsection

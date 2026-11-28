@@ -8,7 +8,7 @@
         <div>
             <h2 class="ea-page-title">Manajemen Tahun Ajaran</h2>
             <p class="ea-page-subtitle">
-                Kelola periode akademik aktif, hibernasi, dan migrasi wali kelas
+                Kelola siklus periode akademik aktif, arsip tahun ajaran, dan migrasi wali kelas
             </p>
         </div>
         <a href="{{ route('admin.tahun-ajaran.create') }}" class="btn btn-primary">
@@ -26,7 +26,7 @@
                     <select id="status" name="status" class="form-select" onchange="this.form.submit()">
                         <option value="">Semua Status</option>
                         <option value="active" {{ request('status') == 'active' ? 'selected' : '' }}>Aktif</option>
-                        <option value="inactive" {{ request('status') == 'inactive' ? 'selected' : '' }}>Tidak Aktif</option>
+                        <option value="inactive" {{ request('status') == 'inactive' ? 'selected' : '' }}>Arsip &amp; Akan Datang</option>
                     </select>
                 </div>
                 <div class="col-md-auto d-flex gap-2">
@@ -64,20 +64,21 @@
                     </thead>
                     <tbody>
                         @forelse($tahunAjaranList as $index => $tahunAjaran)
+                        @php
+                            $lifecycle = $tahunAjaran->lifecycleStatus($activeTahunAjaran);
+                            $badgeClasses = match ($lifecycle) {
+                                'Aktif' => 'bg-success-subtle text-success-emphasis',
+                                'Akan Datang' => 'bg-primary-subtle text-primary-emphasis',
+                                'Arsip' => 'bg-secondary-subtle text-secondary-emphasis',
+                                default => 'bg-warning-subtle text-warning-emphasis',
+                            };
+                        @endphp
                         <tr>
                             <td>{{ $tahunAjaranList->firstItem() + $index }}</td>
                             <td class="fw-semibold">{{ $tahunAjaran->nama_tahun }}</td>
                             <td class="text-muted">{{ $tahunAjaran->deskripsi ?: '-' }}</td>
                             <td>
-                                @if($tahunAjaran->is_active)
-                                    <span class="badge bg-success-subtle text-success-emphasis">Aktif</span>
-                                @else
-                                    <span class="badge bg-secondary-subtle text-secondary-emphasis">Tidak Aktif</span>
-                                @endif
-
-                                @if($tahunAjaran->is_hibernated)
-                                    <span class="badge bg-warning-subtle text-warning-emphasis ms-1">Hibernasi</span>
-                                @endif
+                                <span class="badge {{ $badgeClasses }}">{{ $lifecycle }}</span>
                             </td>
                             <td>
                                 <div class="d-flex flex-wrap gap-1">
@@ -88,22 +89,13 @@
                                         <i class="fas fa-edit" aria-hidden="true"></i> Edit
                                     </a>
 
-                                    @if(!$tahunAjaran->is_active)
-                                    <form action="{{ route('admin.tahun-ajaran.activate', $tahunAjaran->id) }}" method="POST" class="d-inline">
-                                        @csrf
-                                        <button type="submit" class="btn btn-success btn-sm" onclick="return confirm('Yakin ingin mengaktifkan tahun ajaran ini?')">
-                                            <i class="fas fa-check me-1" aria-hidden="true"></i> Aktifkan
-                                        </button>
-                                    </form>
-                                    @endif
-
-                                    @if($tahunAjaran->is_active && !$tahunAjaran->is_hibernated)
-                                    <form action="{{ route('admin.tahun-ajaran.hibernate', $tahunAjaran->id) }}" method="POST" class="d-inline">
-                                        @csrf
-                                        <button type="submit" class="btn btn-outline-secondary btn-sm" onclick="return confirm('Yakin ingin menghibernasi tahun ajaran ini?')">
-                                            <i class="fas fa-snowflake me-1" aria-hidden="true"></i> Hibernasi
-                                        </button>
-                                    </form>
+                                    @if($tahunAjaran->canActivate($activeTahunAjaran))
+                                    <button type="button"
+                                            class="btn btn-success btn-sm"
+                                            data-bs-toggle="modal"
+                                            data-bs-target="#activateYearModal-{{ $tahunAjaran->id }}">
+                                        <i class="fas fa-check me-1" aria-hidden="true"></i> Aktifkan
+                                    </button>
                                     @endif
 
                                     @if($tahunAjaran->is_active)
@@ -112,7 +104,7 @@
                                     </a>
                                     @endif
 
-                                    @if(!$tahunAjaran->is_active)
+                                    @if(!$tahunAjaran->is_active && !$tahunAjaran->hasRelatedData())
                                     <form action="{{ route('admin.tahun-ajaran.destroy', $tahunAjaran->id) }}" method="POST" class="d-inline">
                                         @csrf
                                         @method('DELETE')
@@ -147,5 +139,14 @@
             </div>
         @endif
     </div>
+
+    @foreach($tahunAjaranList as $tahunAjaran)
+        @if($tahunAjaran->canActivate($activeTahunAjaran))
+            @include('admin.tahun-ajaran.partials._activate-modal', [
+                'tahunAjaran' => $tahunAjaran,
+                'preview' => $rolloverPreviews[$tahunAjaran->id] ?? null,
+            ])
+        @endif
+    @endforeach
 </div>
 @endsection
