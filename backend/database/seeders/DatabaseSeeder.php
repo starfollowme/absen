@@ -30,7 +30,6 @@ class DatabaseSeeder extends Seeder
             // 3. Role assignments
             RoleSeeder::class,
             AdminRoleSeeder::class, // Assign roles to admins
-            UserSeeder::class,
         ]);
     }
 }

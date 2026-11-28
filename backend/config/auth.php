@@ -48,15 +48,15 @@ return [
             'provider' => 'murid',
         ],
 
-        // Legacy guards for backward compatibility
+        // Fallback guards point to active Admin provider (legacy users table removed)
         'web' => [
             'driver' => 'session',
-            'provider' => 'users',
+            'provider' => 'admins',
         ],
 
         'api' => [
             'driver' => 'sanctum',
-            'provider' => 'users',
+            'provider' => 'admins',
         ],
     ],
 
@@ -80,12 +80,6 @@ return [
             'driver' => 'eloquent',
             'model' => App\Models\Murid::class,
         ],
-
-        // Legacy provider for backward compatibility
-        'users' => [
-            'driver' => 'eloquent',
-            'model' => App\Models\User::class,
-        ],
     ],
 
     /*
@@ -93,36 +87,7 @@ return [
     | Resetting Passwords
     |--------------------------------------------------------------------------
     */
-    'passwords' => [
-        'admins' => [
-            'provider' => 'admins',
-            'table' => 'password_reset_tokens',
-            'expire' => 60,
-            'throttle' => 60,
-        ],
-
-        'gurus' => [
-            'provider' => 'gurus',
-            'table' => 'password_reset_tokens',
-            'expire' => 60,
-            'throttle' => 60,
-        ],
-
-        'murid' => [
-            'provider' => 'murid',
-            'table' => 'password_reset_tokens',
-            'expire' => 60,
-            'throttle' => 60,
-        ],
-
-        // Legacy password reset
-        'users' => [
-            'provider' => 'users',
-            'table' => 'password_reset_tokens',
-            'expire' => 60,
-            'throttle' => 60,
-        ],
-    ],
+    'passwords' => [],
 
     /*
     |--------------------------------------------------------------------------

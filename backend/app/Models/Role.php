@@ -17,10 +17,10 @@ class Role extends Model
     ];
 
     /**
-     * Relasi many-to-many ke User
+     * Relasi many-to-many ke Admin (pivot admin_role)
      */
-    public function users(): BelongsToMany
+    public function admins(): BelongsToMany
     {
-        return $this->belongsToMany(User::class, 'role_user', 'role_id', 'user_id');
+        return $this->belongsToMany(Admin::class, 'admin_role', 'role_id', 'admin_id');
     }
 }

@@ -5,7 +5,6 @@ namespace App\Http\Middleware;
 use Closure;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
-use App\Models\User;
 use App\Models\Murid;
 use Symfony\Component\HttpFoundation\Response;
 
@@ -47,29 +46,9 @@ class MuridAuthMiddleware
             ], Response::HTTP_UNAUTHORIZED);
         }
         
-        // Token bisa milik User (legacy) atau Murid (baru)
-        $murid = null;
-        $userId = null;
-        if ($tokenRecord->tokenable_type === 'App\\Models\\User') {
-            $user = User::find($tokenRecord->tokenable_id);
-            if (!$user) {
-                return response()->json([
-                    'success' => false,
-                    'message' => 'Unauthorized - User tidak ditemukan'
-                ], Response::HTTP_UNAUTHORIZED);
-            }
-            // Cek role siswa jika method tersedia
-            if (!method_exists($user, 'hasRole') || !$user->hasRole('siswa')) {
-                return response()->json([
-                    'success' => false,
-                    'message' => 'Unauthorized - Bukan siswa'
-                ], Response::HTTP_UNAUTHORIZED);
-            }
-            $murid = Murid::where('nis', $user->nip)->first();
-            $userId = $user->id;
-        } elseif ($tokenRecord->tokenable_type === 'App\\Models\\Murid') {
-            $murid = Murid::find($tokenRecord->tokenable_id);
-        }
+        $murid = $tokenRecord->tokenable_type === Murid::class
+            ? Murid::find($tokenRecord->tokenable_id)
+            : null;
         
         if (!$murid) {
             return response()->json([
@@ -78,10 +57,9 @@ class MuridAuthMiddleware
             ], Response::HTTP_UNAUTHORIZED);
         }
         
-        // Tambahkan murid_id dan user_id ke request untuk digunakan di controller
+        // Tambahkan murid_id ke request untuk digunakan di controller
         $request->merge([
             'murid_id' => $murid->id,
-            'user_id' => $userId
         ]);
 
         return $next($request);

@@ -543,12 +543,10 @@ class WebControllersFixTest extends TestCase
         $activeYear = $this->createActiveYear('2026/2027', 2026, 2027, true);
         $guru = $this->createGuru(['nama' => 'Wali Kelas Baru', 'is_wali_kelas' => true]);
 
-        // Legacy kelas.wali_kelas_id is intentionally null.
         $kelas = Kelas::create([
             'nama_kelas' => 'XI RPL 2',
             'jurusan' => 'RPL',
             'tingkat' => '11',
-            'wali_kelas_id' => null,
             'tahun_ajaran_id' => $activeYear->id,
         ]);
 

@@ -99,7 +99,6 @@ class KelasSeeder extends Seeder
                     'tingkat'       => $k['tingkat'],
                     'jurusan'       => $k['jurusan'],
                     'is_hibernated' => false,
-                    'wali_kelas_id' => null,
                     'created_at'    => $now,
                     'updated_at'    => $now,
                 ]

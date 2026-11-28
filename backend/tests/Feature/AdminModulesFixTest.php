@@ -135,7 +135,7 @@ class AdminModulesFixTest extends TestCase
             'is_hibernated' => true,
         ]);
 
-        // Populate default classes in active year with numeric tingkat and no legacy wali_kelas_id.
+        // Populate default classes in active year with numeric tingkat cleanly.
         $this->post(route('admin.kelas.populate'))
             ->assertRedirect(route('admin.kelas.index'))
             ->assertSessionHas('success');
@@ -146,7 +146,6 @@ class AdminModulesFixTest extends TestCase
             'jurusan' => 'RPL',
             'tahun_ajaran_id' => $activeYear->id,
             'is_hibernated' => false,
-            'wali_kelas_id' => null,
         ]);
         $this->assertDatabaseHas('kelas', [
             'nama_kelas' => '10 TJKT',
@@ -188,7 +187,6 @@ class AdminModulesFixTest extends TestCase
             'jurusan' => 'PM',
             'tahun_ajaran_id' => $activeYear->id,
             'is_hibernated' => false,
-            'wali_kelas_id' => null,
         ]);
         $this->assertDatabaseHas('kelas', [
             'nama_kelas' => '10 TJKT',
@@ -716,7 +714,7 @@ class AdminModulesFixTest extends TestCase
             'is_active' => true,
             'is_hibernated' => false,
         ]);
-        $this->assertNull($kelas->fresh()->wali_kelas_id);
+        $this->assertFalse(\Illuminate\Support\Facades\Schema::hasColumn('kelas', 'wali_kelas_id'));
 
         $murid = Murid::create([
             'nis' => '20269001',

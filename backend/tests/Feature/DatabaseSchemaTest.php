@@ -20,6 +20,11 @@ class DatabaseSchemaTest extends TestCase
         $this->assertTrue(Schema::hasColumn('absensi', 'tahun_ajaran_id'));
         $this->assertFalse(Schema::hasColumn('absensi', 'user_id'));
 
+        $this->assertFalse(Schema::hasColumn('kelas', 'wali_kelas_id'));
+        foreach (['users', 'role_user', 'password_reset_tokens', 'semesters', 'faces', 'attendances'] as $legacyTable) {
+            $this->assertFalse(Schema::hasTable($legacyTable), "Legacy table {$legacyTable} must be dropped");
+        }
+
         $this->assertTrue(Schema::hasColumn('murid', 'password'));
         $this->assertTrue(Schema::hasColumn('murid', 'status'));
 

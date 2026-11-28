@@ -296,7 +296,6 @@ class HibernationService
                     'tingkat' => (string) $kelas->tingkat,
                     'tahun_ajaran_id' => $currentYearId,
                     'is_hibernated' => false,
-                    'wali_kelas_id' => null,
                 ]);
 
                 $reactivatedCount++;

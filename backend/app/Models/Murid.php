@@ -141,14 +141,6 @@ class Murid extends Authenticatable
     }
     
     /**
-     * Relasi ke User (berdasarkan NIS)
-     */
-    public function user()
-    {
-        return $this->hasOne(User::class, 'nip', 'nis');
-    }
-    
-    /**
      * Mendefinisikan relasi many-to-one ke model TahunAjaran.
      * Satu murid terikat dengan satu tahun ajaran.
      */

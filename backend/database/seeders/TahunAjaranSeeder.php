@@ -168,6 +168,10 @@ class TahunAjaranSeeder extends Seeder
      */
     protected function createWaliKelasAssignments()
     {
+        if (! \Illuminate\Support\Facades\Schema::hasColumn('kelas', 'wali_kelas_id')) {
+            return;
+        }
+
         $this->command->info('👥 Membuat assignment wali kelas...');
         
         $activeTahunAjaran = TahunAjaran::getActive();

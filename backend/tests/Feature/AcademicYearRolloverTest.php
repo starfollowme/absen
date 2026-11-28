@@ -38,7 +38,6 @@ class AcademicYearRolloverTest extends TestCase
             'tingkat' => (string) $tingkat,
             'tahun_ajaran_id' => $year->id,
             'is_hibernated' => false,
-            'wali_kelas_id' => null,
         ]);
     }
 

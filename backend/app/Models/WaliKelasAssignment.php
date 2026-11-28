@@ -74,14 +74,6 @@ class WaliKelasAssignment extends Model
     }
     
     /**
-     * Legacy relation for backward compatibility
-     */
-    public function user(): BelongsTo
-    {
-        return $this->belongsTo(User::class, 'guru_id');
-    }
-    
-    /**
      * Relasi ke Kelas
      */
     public function kelas(): BelongsTo

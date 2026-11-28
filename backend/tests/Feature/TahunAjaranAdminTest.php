@@ -53,7 +53,6 @@ class TahunAjaranAdminTest extends TestCase
             'tingkat' => $tingkat,
             'tahun_ajaran_id' => $year->id,
             'is_hibernated' => $hibernated,
-            'wali_kelas_id' => null,
         ]);
     }
 

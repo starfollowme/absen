@@ -22,7 +22,6 @@ class Kelas extends Model
         'nama_kelas',
         'jurusan',
         'tingkat',
-        'wali_kelas_id',
         'tahun_ajaran_id',
         'is_hibernated',
     ];
@@ -73,16 +72,6 @@ class Kelas extends Model
     }
 
     /**
-     * Mendefinisikan relasi many-to-one ke model User (wali kelas) - Legacy.
-     * Satu kelas dimiliki oleh satu wali kelas.
-     * @deprecated Gunakan waliKelasAssignments() untuk sistem baru
-     */
-    public function waliKelas(): BelongsTo
-    {
-        return $this->belongsTo(User::class, 'wali_kelas_id', 'id');
-    }
-    
-    /**
      * Relasi ke WaliKelasAssignment (sistem baru)
      */
     public function waliKelasAssignments(): HasMany
@@ -127,12 +116,8 @@ class Kelas extends Model
                           ->with('guru')
                           ->first();
         
-        // Kembalikan model Guru (struktur baru). Untuk kompatibilitas,
-        // jika relasi 'guru' tidak ada, coba akses 'user'.
-        if ($assignment) {
-            return $assignment->guru ?? $assignment->user ?? null;
-        }
-        return null;
+        // Kembalikan model Guru dari assignment aktif tahun ajaran tersebut
+        return $assignment?->guru ?? null;
     }
     
     /**
