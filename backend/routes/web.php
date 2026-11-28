@@ -91,11 +91,11 @@ Route::middleware(['guru.auth'])
         // If you have an update method, ensure it's defined in ProfilController; otherwise remove/adjust
         // Route::put('/profile', [\App\Http\Controllers\Guru\ProfilController::class, 'update'])->name('profile.update');
 
-        // Attendance (absen) routes handled by AbsenController and RiwayatController
+        // Attendance (absen) and riwayat routes handled by AbsenController
         Route::get('/attendance', [\App\Http\Controllers\Guru\AbsenController::class, 'index'])->name('attendance.index');
         Route::post('/attendance', [\App\Http\Controllers\Guru\AbsenController::class, 'store'])->name('attendance.store');
         // Riwayat (history) route
-        Route::get('/riwayat', [\App\Http\Controllers\Guru\RiwayatController::class, 'index'])->name('riwayat.index');
+        Route::get('/riwayat', [\App\Http\Controllers\Guru\AbsenController::class, 'riwayat'])->name('riwayat.index');
     });
 
 // --- GRUP RUTE WALIKELAS ---
@@ -123,7 +123,7 @@ Route::middleware(['guru.auth'])
         Route::get('/profile', [\App\Http\Controllers\Guru\ProfilController::class, 'index'])->name('profile.index');
         Route::get('/attendance', [\App\Http\Controllers\Guru\AbsenController::class, 'index'])->name('attendance.index');
         Route::post('/attendance', [\App\Http\Controllers\Guru\AbsenController::class, 'store'])->name('attendance.store');
-        Route::get('/riwayat', [\App\Http\Controllers\Guru\RiwayatController::class, 'index'])->name('riwayat.index');
+        Route::get('/riwayat', [\App\Http\Controllers\Guru\AbsenController::class, 'riwayat'])->name('riwayat.index');
     });
 
 // --- GRUP RUTE MURID ---

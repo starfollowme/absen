@@ -774,4 +774,292 @@ class WebControllersFixTest extends TestCase
             'tahun_ajaran_id' => $activeYear->id,
         ]);
     }
+
+    public function test_guru_and_walikelas_riwayat_only_show_taught_classes_in_active_academic_year(): void
+    {
+        $oldYear = $this->createActiveYear('2025/2026', 2025, 2026, false);
+        $activeYear = $this->createActiveYear('2026/2027', 2026, 2027, true);
+        $guru = $this->createGuru(['nama' => 'Guru Riwayat', 'is_wali_kelas' => true]);
+
+        $oldKelas = Kelas::create([
+            'nama_kelas' => 'X RPL 9',
+            'jurusan' => 'RPL',
+            'tingkat' => '10',
+            'tahun_ajaran_id' => $oldYear->id,
+        ]);
+        $kelasA = Kelas::create([
+            'nama_kelas' => 'XI TKJ 1',
+            'jurusan' => 'TKJ',
+            'tingkat' => '11',
+            'tahun_ajaran_id' => $activeYear->id,
+        ]);
+        $kelasB = Kelas::create([
+            'nama_kelas' => 'XII MM 1',
+            'jurusan' => 'MM',
+            'tingkat' => '12',
+            'tahun_ajaran_id' => $activeYear->id,
+        ]);
+        $unassignedKelas = Kelas::create([
+            'nama_kelas' => 'XII RPL 9',
+            'jurusan' => 'RPL',
+            'tingkat' => '12',
+            'tahun_ajaran_id' => $activeYear->id,
+        ]);
+
+        WaliKelasAssignment::create([
+            'guru_id' => $guru->id,
+            'kelas_id' => $oldKelas->id,
+            'tahun_ajaran_id' => $oldYear->id,
+            'is_active' => true,
+            'is_hibernated' => false,
+        ]);
+        WaliKelasAssignment::create([
+            'guru_id' => $guru->id,
+            'kelas_id' => $kelasA->id,
+            'tahun_ajaran_id' => $activeYear->id,
+            'is_active' => true,
+            'is_hibernated' => false,
+        ]);
+        GuruMapelAssignment::create([
+            'guru_id' => $guru->id,
+            'kelas_id' => $kelasB->id,
+            'tahun_ajaran_id' => $activeYear->id,
+            'mapel' => 'Multimedia',
+            'is_active' => true,
+        ]);
+
+        $muridOld = Murid::create([
+            'nis' => '20259001',
+            'nama' => 'Siswa Tahun Lama',
+            'password' => 'Pass1234!',
+            'kelas_id' => $oldKelas->id,
+            'tahun_ajaran_id' => $oldYear->id,
+            'status' => 'aktif',
+            'is_hibernated' => false,
+        ]);
+        $muridA = Murid::create([
+            'nis' => '20269001',
+            'nama' => 'Siswa Riwayat A',
+            'password' => 'Pass1234!',
+            'kelas_id' => $kelasA->id,
+            'tahun_ajaran_id' => $activeYear->id,
+            'status' => 'aktif',
+            'is_hibernated' => false,
+        ]);
+        $muridB = Murid::create([
+            'nis' => '20269002',
+            'nama' => 'Siswa Riwayat B',
+            'password' => 'Pass1234!',
+            'kelas_id' => $kelasB->id,
+            'tahun_ajaran_id' => $activeYear->id,
+            'status' => 'aktif',
+            'is_hibernated' => false,
+        ]);
+        $muridOther = Murid::create([
+            'nis' => '20269003',
+            'nama' => 'Siswa Riwayat Lain',
+            'password' => 'Pass1234!',
+            'kelas_id' => $unassignedKelas->id,
+            'tahun_ajaran_id' => $activeYear->id,
+            'status' => 'aktif',
+            'is_hibernated' => false,
+        ]);
+
+        Absensi::create([
+            'murid_id' => $muridOld->id,
+            'guru_id' => $guru->id,
+            'tahun_ajaran_id' => $oldYear->id,
+            'tanggal' => '2026-11-28',
+            'status' => 'Hadir',
+        ]);
+        Absensi::create([
+            'murid_id' => $muridA->id,
+            'guru_id' => $guru->id,
+            'tahun_ajaran_id' => $activeYear->id,
+            'tanggal' => '2026-11-27',
+            'status' => 'Hadir',
+        ]);
+        Absensi::create([
+            'murid_id' => $muridB->id,
+            'guru_id' => $guru->id,
+            'tahun_ajaran_id' => $activeYear->id,
+            'tanggal' => '2026-11-28',
+            'status' => 'Terlambat',
+        ]);
+        Absensi::create([
+            'murid_id' => $muridOther->id,
+            'guru_id' => null,
+            'tahun_ajaran_id' => $activeYear->id,
+            'tanggal' => '2026-11-28',
+            'status' => 'Alpha',
+        ]);
+
+        $this->actingAs($guru, 'guru');
+
+        $this->get(route('guru.riwayat.index'))
+            ->assertOk()
+            ->assertSee('Siswa Riwayat A')
+            ->assertSee('Siswa Riwayat B')
+            ->assertDontSee('Siswa Riwayat Lain')
+            ->assertDontSee('Siswa Tahun Lama');
+
+        $this->get(route('guru.riwayat.index', ['tanggal' => '2026-11-27']))
+            ->assertOk()
+            ->assertSee('Siswa Riwayat A')
+            ->assertDontSee('Siswa Riwayat B')
+            ->assertDontSee('Siswa Riwayat Lain');
+
+        $this->get(route('walikelas.riwayat.index'))
+            ->assertOk()
+            ->assertSee('Siswa Riwayat A')
+            ->assertSee('Siswa Riwayat B')
+            ->assertDontSee('Siswa Riwayat Lain')
+            ->assertDontSee('Siswa Tahun Lama');
+    }
+
+    public function test_murid_auth_blocks_existing_sessions_when_student_becomes_lulus_nonaktif_or_hibernated(): void
+    {
+        $activeYear = $this->createActiveYear('2026/2027', 2026, 2027, true);
+        $kelas = Kelas::create([
+            'nama_kelas' => 'XII RPL 2',
+            'jurusan' => 'RPL',
+            'tingkat' => '12',
+            'tahun_ajaran_id' => $activeYear->id,
+        ]);
+
+        $murid = Murid::create([
+            'nis' => '20240001',
+            'nama' => 'Siswa Akan Lulus',
+            'password' => 'StudentPass123!',
+            'kelas_id' => $kelas->id,
+            'tahun_ajaran_id' => $activeYear->id,
+            'status' => 'aktif',
+            'is_hibernated' => false,
+        ]);
+
+        // Log in while active.
+        $this->post(route('login.post'), [
+            'nip' => $murid->nis,
+            'password' => 'StudentPass123!',
+        ])->assertRedirect(route('murid.dashboard'));
+        $this->assertAuthenticatedAs($murid, 'murid');
+
+        // Student graduates during active session.
+        $murid->update(['status' => 'lulus', 'is_hibernated' => true]);
+
+        $this->get(route('murid.attendance.index'))
+            ->assertRedirect(route('login'));
+        $this->assertGuest('murid');
+
+        // Re-authenticate nonaktif student session directly and ensure PUT /murid/profile is blocked.
+        $murid->update(['status' => 'nonaktif', 'is_hibernated' => false]);
+        $this->actingAs($murid->fresh(), 'murid');
+
+        $this->put(route('murid.profile.update'), [
+            'name' => 'Seharusnya Gagal',
+        ])->assertRedirect(route('login'));
+        $this->assertGuest('murid');
+        $this->assertSame('Siswa Akan Lulus', $murid->fresh()->nama);
+
+        // Hibernated student session is blocked even with JSON request and leaves unrelated admin guard intact.
+        $admin = $this->createAdmin();
+        $murid->update(['status' => 'aktif', 'is_hibernated' => true]);
+        $this->actingAs($admin, 'admin');
+        $this->actingAs($murid->fresh(), 'murid');
+
+        $this->getJson(route('murid.attendance.index'))
+            ->assertStatus(401)
+            ->assertJson(['success' => false]);
+        $this->assertGuest('murid');
+        $this->assertAuthenticatedAs($admin, 'admin');
+    }
+
+    public function test_guru_walikelas_and_murid_dashboards_and_profiles_use_correct_guards(): void
+    {
+        Carbon::setTestNow(Carbon::create(2026, 11, 28, 6, 25, 0, 'Asia/Jakarta'));
+
+        $activeYear = $this->createActiveYear('2026/2027', 2026, 2027, true);
+        $guru = $this->createGuru([
+            'nip' => '198701012012011009',
+            'nama' => 'Pak Budi Guard',
+            'email' => 'budi.guard@example.test',
+            'is_wali_kelas' => true,
+        ]);
+        $kelas = Kelas::create([
+            'nama_kelas' => 'XI RPL 3',
+            'jurusan' => 'RPL',
+            'tingkat' => '11',
+            'tahun_ajaran_id' => $activeYear->id,
+        ]);
+        WaliKelasAssignment::create([
+            'guru_id' => $guru->id,
+            'kelas_id' => $kelas->id,
+            'tahun_ajaran_id' => $activeYear->id,
+            'is_active' => true,
+            'is_hibernated' => false,
+        ]);
+
+        $murid = Murid::create([
+            'nis' => '20265555',
+            'nama' => 'Murid Dashboard Test',
+            'password' => 'Pass1234!',
+            'kelas_id' => $kelas->id,
+            'tahun_ajaran_id' => $activeYear->id,
+            'status' => 'aktif',
+            'is_hibernated' => false,
+        ]);
+
+        Absensi::create([
+            'murid_id' => $murid->id,
+            'guru_id' => $guru->id,
+            'tahun_ajaran_id' => $activeYear->id,
+            'tanggal' => '2026-11-28',
+            'status' => 'Hadir',
+            'jam_datang' => '06:15:00',
+            'waktu_absen' => '06:15:00',
+        ]);
+
+        // Use real web login (POST /login) so default guard remains 'admin' just like production.
+        $this->post(route('login.post'), [
+            'nip' => $guru->nip,
+            'password' => 'GuruPass123!',
+        ])->assertRedirect(route('guru.dashboard'));
+
+        $this->get(route('guru.dashboard'))
+            ->assertOk()
+            ->assertSee('Pak Budi Guard')
+            ->assertSee('XI RPL 3')
+            ->assertSee('Murid Dashboard Test')
+            ->assertSee('06:15:00 WIB');
+
+        $this->get(route('guru.profile.index'))
+            ->assertOk()
+            ->assertSee('Pak Budi Guard')
+            ->assertSee('198701012012011009')
+            ->assertSee('budi.guard@example.test');
+
+        $this->get(route('walikelas.dashboard'))
+            ->assertOk()
+            ->assertSee('Pak Budi Guard')
+            ->assertSee('XI RPL 3');
+
+        $this->get(route('walikelas.profile.index'))
+            ->assertOk()
+            ->assertSee('Pak Budi Guard')
+            ->assertSee('198701012012011009');
+
+        $this->post(route('logout'))->assertRedirect(route('login'));
+
+        $this->post(route('login.post'), [
+            'nip' => $murid->nis,
+            'password' => 'Pass1234!',
+        ])->assertRedirect(route('murid.dashboard'));
+
+        $this->get(route('murid.dashboard'))
+            ->assertOk()
+            ->assertSee('Murid Dashboard Test')
+            ->assertSee('XI RPL 3')
+            ->assertViewHas('totalAbsensi', 1)
+            ->assertViewHas('absensiHadir', 1);
+    }
 }

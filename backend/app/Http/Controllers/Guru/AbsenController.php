@@ -184,7 +184,7 @@ class AbsenController extends Controller
     /**
      * Menampilkan halaman riwayat absensi untuk kelas yang diampu guru.
      */
-    public function riwayat()
+    public function riwayat(Request $request)
     {
         $guru = Auth::guard('guru')->user();
         if (!$guru) {
@@ -194,11 +194,19 @@ class AbsenController extends Controller
         $activeYear = TahunAjaran::getActive();
         $taughtClassIds = $this->getTaughtClasses($guru, $activeYear)->pluck('id');
 
-        $absensi = Absensi::with(['murid.kelas'])
+        $query = Absensi::with(['murid.kelas'])
             ->when($activeYear, fn ($q) => $q->where('tahun_ajaran_id', $activeYear->id))
-            ->whereHas('murid', fn ($q) => $q->whereIn('kelas_id', $taughtClassIds))
-            ->latest('tanggal')
+            ->whereHas('murid', fn ($q) => $q->whereIn('kelas_id', $taughtClassIds));
+
+        if ($request->filled('tanggal')) {
+            $query->whereDate('tanggal', $request->tanggal);
+        }
+
+        $absensi = $query->latest('tanggal')
+            ->latest('created_at')
             ->paginate(15);
+
+        $absensi->appends($request->query());
 
         return view('guru.riwayat.index', compact('absensi'));
     }
