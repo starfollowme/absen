@@ -812,4 +812,129 @@ class AdminModulesFixTest extends TestCase
         $guruTplRows = IOFactory::load($guruTemplatePath)->getActiveSheet()->toArray();
         $this->assertSame('12 RPL 1', $guruTplRows[2][7] ?? null);
     }
+
+    public function test_historical_attendance_keeps_kelas_snapshot_after_promotion_and_safely_guards_murid_delete(): void
+    {
+        $admin = $this->createAdmin();
+        $year1 = $this->createActiveYear('2025/2026', 2025, 2026, true);
+        $year2 = $this->createActiveYear('2026/2027', 2026, 2027, false);
+
+        $kelas10 = Kelas::create([
+            'nama_kelas' => '10 RPL 1',
+            'jurusan' => 'RPL',
+            'tingkat' => '10',
+            'tahun_ajaran_id' => $year1->id,
+            'is_hibernated' => false,
+        ]);
+        $kelas11Y1 = Kelas::create([
+            'nama_kelas' => '11 RPL 1',
+            'jurusan' => 'RPL',
+            'tingkat' => '11',
+            'tahun_ajaran_id' => $year1->id,
+            'is_hibernated' => false,
+        ]);
+
+        $murid = Murid::create([
+            'nis' => '25101001',
+            'nama' => 'Budi Historis',
+            'jenis_kelamin' => 'Laki-laki',
+            'password' => 'Pass1234!',
+            'kelas_id' => $kelas10->id,
+            'tahun_ajaran_id' => $year1->id,
+            'status' => 'aktif',
+            'is_hibernated' => false,
+        ]);
+
+        // Omitting kelas_id in Absensi::create() auto-snapshots Murid's current class via model hook.
+        $oldAbsensi = Absensi::create([
+            'murid_id' => $murid->id,
+            'guru_id' => null,
+            'tahun_ajaran_id' => $year1->id,
+            'tanggal' => '2026-05-10',
+            'status' => 'Hadir',
+            'jam_datang' => '06:15:00',
+            'waktu_absen' => '06:15:00',
+        ]);
+
+        $this->assertSame($kelas10->id, $oldAbsensi->fresh()->kelas_id);
+
+        // Promote to 2026/2027: Budi moves from 10 RPL 1 -> 11 RPL 1 in-place.
+        app(\App\Services\HibernationService::class)->reactivateForNewAcademicYear($year2->id, [
+            'migrate_classes' => true,
+            'migrate_students' => true,
+        ]);
+
+        $murid->refresh();
+        $kelas11Y2 = $murid->kelas;
+        $this->assertSame('11 RPL 1', $kelas11Y2->nama_kelas);
+        $this->assertSame($kelas10->id, $oldAbsensi->fresh()->kelas_id);
+
+        $this->actingAs($admin, 'admin');
+
+        // Historical admin laporan for year1 + class 10 RPL 1 still shows Budi's old record under 10 RPL 1!
+        $this->get(route('admin.laporan.index', [
+            'tanggal_mulai' => '2026-05-10',
+            'tanggal_akhir' => '2026-05-10',
+            'tahun_ajaran_id' => $year1->id,
+            'kelas' => '10 RPL 1',
+        ]))
+            ->assertOk()
+            ->assertSee('Budi Historis')
+            ->assertSee('10 RPL 1')
+            ->assertSee('Reset');
+
+        // Linking directly via ?kelas_id=<oldKelas->id> also resolves year1 cleanly and shows 10 RPL 1.
+        $this->get(route('admin.laporan.index', [
+            'tanggal_mulai' => '2026-05-10',
+            'tanggal_akhir' => '2026-05-10',
+            'kelas_id' => $kelas10->id,
+        ]))
+            ->assertOk()
+            ->assertSee('Budi Historis')
+            ->assertSee('10 RPL 1');
+
+        $exportedOld = (new LaporanExport('2026-05-10', '2026-05-10', '10 RPL 1', $year1->id))->collection();
+        $this->assertCount(1, $exportedOld);
+        $this->assertSame('10 RPL 1', $exportedOld->first()['nama_kelas']);
+
+        // Murid show page displays historic class snapshot per attendance row and status badge.
+        $this->get(route('admin.murid.show', $murid->id))
+            ->assertOk()
+            ->assertSee('10 RPL 1')
+            ->assertSee('11 RPL 1');
+
+        // MuridController sorting (NIS desc) & status update work, and delete is blocked gracefully when absensi exists.
+        $muridB = Murid::create([
+            'nis' => '25999999',
+            'nama' => 'Zebra Sortir',
+            'jenis_kelamin' => 'Perempuan',
+            'password' => 'Pass1234!',
+            'kelas_id' => $kelas11Y2->id,
+            'tahun_ajaran_id' => $year2->id,
+            'status' => 'aktif',
+            'is_hibernated' => false,
+        ]);
+
+        $sortedResponse = $this->get(route('admin.murid.index', [
+            'sort_by' => 'nis',
+            'sort_order' => 'desc',
+        ]))->assertOk();
+        $sortedMurid = $sortedResponse->viewData('murid');
+        $this->assertSame($muridB->id, $sortedMurid->first()->id);
+
+        $this->from(route('admin.murid.index'))
+            ->delete(route('admin.murid.destroy', $murid->id))
+            ->assertRedirect(route('admin.murid.index'))
+            ->assertSessionHas('error');
+        $this->assertDatabaseHas('murid', ['id' => $murid->id]);
+
+        $this->put(route('admin.murid.update', $murid->id), [
+            'nis' => $murid->nis,
+            'nama' => $murid->nama,
+            'kelas_id' => $kelas11Y2->id,
+            'jenis_kelamin' => 'Laki-laki',
+            'status' => 'nonaktif',
+        ])->assertRedirect(route('admin.murid.index'));
+        $this->assertSame('nonaktif', $murid->fresh()->status);
+    }
 }

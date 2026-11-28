@@ -11,13 +11,13 @@ class AbsensiResource extends JsonResource
     public function toArray(Request $request): array
     {
         // Eager load relationships if not already loaded
-        $this->loadMissing(['murid.kelas']);
+        $this->loadMissing(['murid.kelas', 'kelas']);
 
         return [
             'absensi_id' => $this->id,
             'nis' => $this->murid?->nis,
             'nama' => $this->murid?->nama,
-            'kelas' => $this->murid?->kelas?->nama_kelas,
+            'kelas' => $this->kelas?->nama_kelas ?? $this->murid?->kelas?->nama_kelas,
             'waktu' => Absensi::formatWibTime($this->waktu_absen ?: $this->jam_datang, 'H:i:s'),
             'tanggal' => $this->tanggal,
             'status' => strtolower($this->status),

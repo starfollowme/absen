@@ -85,10 +85,20 @@
                         </select>
                     </div>
                     <div class="col-md-2">
+                        <label for="status" class="form-label">Status</label>
+                        <select name="status" id="status" class="form-select form-select-sm">
+                            <option value="">Semua Status</option>
+                            <option value="aktif" {{ request('status') === 'aktif' ? 'selected' : '' }}>Aktif</option>
+                            <option value="nonaktif" {{ request('status') === 'nonaktif' ? 'selected' : '' }}>Nonaktif</option>
+                            <option value="lulus" {{ request('status') === 'lulus' ? 'selected' : '' }}>Lulus</option>
+                        </select>
+                    </div>
+                    <div class="col-md-2">
                         <label for="per_page" class="form-label">Per Halaman</label>
                         <select name="per_page" id="per_page" class="form-select form-select-sm">
                             <option value="10" {{ request('per_page') == '10' ? 'selected' : '' }}>10</option>
                             <option value="15" {{ request('per_page') == '15' ? 'selected' : '' }}>15</option>
+                            <option value="20" {{ request('per_page', '20') == '20' ? 'selected' : '' }}>20</option>
                             <option value="25" {{ request('per_page') == '25' ? 'selected' : '' }}>25</option>
                             <option value="50" {{ request('per_page') == '50' ? 'selected' : '' }}>50</option>
                         </select>
@@ -109,7 +119,7 @@
                         <button type="submit" class="btn btn-primary btn-sm">
                             <i class="fas fa-search me-1" aria-hidden="true"></i> Terapkan Filter
                         </button>
-                        @if (request()->hasAny(['kelas_id', 'jurusan', 'tingkat', 'jenis_kelamin', 'has_photo', 'search', 'date_from', 'date_to']))
+                        @if (request()->hasAny(['kelas_id', 'jurusan', 'tingkat', 'jenis_kelamin', 'has_photo', 'status', 'search', 'date_from', 'date_to']))
                             <a href="{{ route('admin.murid.index') }}" class="btn btn-outline-secondary btn-sm">
                                 <i class="fas fa-times me-1" aria-hidden="true"></i> Reset
                             </a>
@@ -165,6 +175,7 @@
                                 <th>JK</th>
                                 <th>Kelas</th>
                                 <th>Jurusan</th>
+                                <th>Status</th>
                                 <th>Tgl Daftar</th>
                                 <th class="text-center" style="width: 140px;">Aksi</th>
                             </tr>
@@ -204,10 +215,26 @@
                                     <td>
                                         <span class="badge bg-success-subtle text-success-emphasis">{{ $m->kelas?->jurusan ?? '-' }}</span>
                                     </td>
+                                    <td>
+                                        @php
+                                            $mStatus = $m->status ?? 'aktif';
+                                            $mStatusBadge = match($mStatus) {
+                                                'aktif' => 'bg-success-subtle text-success-emphasis',
+                                                'lulus' => 'bg-secondary-subtle text-secondary-emphasis',
+                                                default => 'bg-warning-subtle text-warning-emphasis',
+                                            };
+                                        @endphp
+                                        <span class="badge {{ $mStatusBadge }}">{{ ucfirst($mStatus) }}</span>
+                                    </td>
                                     <td class="text-muted ea-tabular">
-                                        <small>{{ $m->created_at->format('d/m/Y') }}</small>
-                                        <br>
-                                        <small>{{ $m->created_at->format('H:i') }}</small>
+                                        @if($m->created_at)
+                                            @php $createdWib = $m->created_at->copy()->setTimezone('Asia/Jakarta'); @endphp
+                                            <small>{{ $createdWib->format('d/m/Y') }}</small>
+                                            <br>
+                                            <small>{{ $createdWib->format('H:i') }} WIB</small>
+                                        @else
+                                            <small>-</small>
+                                        @endif
                                     </td>
                                     <td class="text-center">
                                         <div class="d-inline-flex gap-1">
@@ -217,7 +244,7 @@
                                             <a href="{{ route('admin.murid.edit', $m) }}" class="btn btn-sm btn-outline-warning" data-bs-toggle="tooltip" title="Edit" aria-label="Edit {{ $m->nama }}">
                                                 <i class="fas fa-edit" aria-hidden="true"></i>
                                             </a>
-                                            <form action="{{ route('admin.murid.destroy', $m) }}" method="POST" class="d-inline delete-murid-form" data-nama="{{ $m->nama }}" data-nis="{{ $m->nis }}">
+                                            <form action="{{ route('admin.murid.destroy', $m) }}" method="POST" class="d-inline" data-confirm="Apakah Anda yakin ingin menghapus murid {{ $m->nama }} ({{ $m->nis }})? Data yang terhapus tidak dapat dikembalikan." data-confirm-title="Hapus Murid?">
                                                 @csrf
                                                 @method('DELETE')
                                                 <button type="submit" class="btn btn-sm btn-outline-danger" data-bs-toggle="tooltip" title="Hapus" aria-label="Hapus {{ $m->nama }}">
@@ -229,7 +256,7 @@
                                 </tr>
                             @empty
                                 <tr>
-                                    <td colspan="9">
+                                    <td colspan="10">
                                         <div class="ea-empty-state">
                                             <div class="ea-empty-state-icon">
                                                 <i class="fas fa-users" aria-hidden="true"></i>
@@ -376,7 +403,7 @@
             new bootstrap.Tooltip(el);
         });
 
-        document.querySelectorAll('#kelas_id, #jurusan, #tingkat, #jenis_kelamin, #has_photo, #per_page').forEach(function(select) {
+        document.querySelectorAll('#kelas_id, #jurusan, #tingkat, #jenis_kelamin, #has_photo, #status, #per_page').forEach(function(select) {
             select.addEventListener('change', function() {
                 this.form.submit();
             });
@@ -390,16 +417,6 @@
                 }
             });
         }
-
-        document.querySelectorAll('.delete-murid-form').forEach(function(form) {
-            form.addEventListener('submit', function(e) {
-                const nama = form.dataset.nama || 'murid ini';
-                const nis = form.dataset.nis || '';
-                if (!confirm(`Apakah Anda yakin ingin menghapus murid ${nama} (${nis})?\nData yang terhapus tidak dapat dikembalikan.`)) {
-                    e.preventDefault();
-                }
-            });
-        });
 
         const importForm = document.getElementById('importForm');
         if (importForm) {

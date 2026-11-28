@@ -2,12 +2,24 @@
 @section('title', 'Tambah Kelas')
 
 @section('content')
-    <div class="container-fluid">
+    <div class="container-fluid px-0">
+        <div class="ea-page-header">
+            <div>
+                <h2 class="ea-page-title">Tambah Kelas Baru</h2>
+                <p class="ea-page-subtitle">Buat rombongan belajar dan tetapkan wali kelas</p>
+            </div>
+            <a href="{{ route('admin.kelas.index') }}" class="btn btn-outline-secondary">
+                <i class="fas fa-arrow-left me-1" aria-hidden="true"></i> Kembali
+            </a>
+        </div>
+
         <div class="row justify-content-center">
             <div class="col-lg-8">
+                @include('partials.alerts')
+
                 <div class="card">
                     <div class="card-header">
-                        <h5 class="mb-0">Tambah Kelas Baru</h5>
+                        <h3 class="h6 mb-0 fw-bold">Form Kelas Baru</h3>
                     </div>
                     <div class="card-body">
                         @if($currentAcademicYear)

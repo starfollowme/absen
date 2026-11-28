@@ -6,7 +6,6 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Casts\Attribute;
-use Illuminate\Database\Eloquent\Relations\HasOneThrough;
 use Illuminate\Database\Eloquent\Builder;
 use Carbon\Carbon;
 
@@ -15,10 +14,26 @@ class Absensi extends Model
     use HasFactory;
     protected $table = 'absensi';
     protected $primaryKey = 'id';
-    protected $fillable = ['murid_id', 'guru_id', 'tanggal', 'jam_datang', 'waktu_absen', 'status', 'keterangan', 'bukti', 'tahun_ajaran_id'];
+    protected $fillable = ['murid_id', 'kelas_id', 'guru_id', 'tanggal', 'jam_datang', 'waktu_absen', 'status', 'keterangan', 'bukti', 'tahun_ajaran_id'];
 
     // Threshold jam terlambat (WIB). Setelah waktu ini dianggap "Terlambat".
     public const LATE_THRESHOLD = '06:30:00';
+
+    /**
+     * Snapshot kelas_id dan tahun_ajaran_id dari Murid saat pembuatan record bila belum diisi eksplisit.
+     */
+    protected static function booted(): void
+    {
+        static::creating(function (Absensi $absensi): void {
+            if ($absensi->murid_id && (! $absensi->kelas_id || ! $absensi->tahun_ajaran_id)) {
+                $murid = Murid::query()->select(['id', 'kelas_id', 'tahun_ajaran_id'])->find($absensi->murid_id);
+                if ($murid) {
+                    $absensi->kelas_id ??= $murid->kelas_id;
+                    $absensi->tahun_ajaran_id ??= $murid->tahun_ajaran_id;
+                }
+            }
+        });
+    }
 
     /**
      * Tentukan status (Hadir/Terlambat) berdasarkan waktu kedatangan pada zona waktu WIB.
@@ -76,27 +91,20 @@ class Absensi extends Model
     }
 
     /**
-     * Relasi ke Kelas melalui Murid
+     * Relasi ke snapshot Kelas saat absensi dicatat
      */
-    public function kelas(): HasOneThrough
+    public function kelas(): BelongsTo
     {
-        return $this->hasOneThrough(
-            Kelas::class,
-            Murid::class,
-            'id', // Foreign key on Murid table
-            'id', // Foreign key on Kelas table
-            'murid_id', // Local key on Absensi table
-            'kelas_id' // Local key on Murid table
-        );
+        return $this->belongsTo(Kelas::class, 'kelas_id');
     }
 
     /**
-     * Accessor ke Wali Kelas melalui Murid -> Kelas -> activeWaliKelasAssignment.
+     * Accessor ke Wali Kelas melalui snapshot Kelas absensi (atau kelas Murid saat ini).
      */
     protected function waliKelas(): Attribute
     {
         return Attribute::make(
-            get: fn () => $this->murid?->kelas?->getCurrentWaliKelas($this->tahun_ajaran_id),
+            get: fn () => ($this->kelas ?? $this->murid?->kelas)?->getCurrentWaliKelas($this->tahun_ajaran_id),
         );
     }
 

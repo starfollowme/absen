@@ -54,14 +54,16 @@ class GuruMapelAssignmentController extends Controller
         if (!$active) {
             return response()->json(['success' => false, 'message' => 'Tahun ajaran aktif tidak ditemukan'], 422);
         }
+        $normalizedMapel = trim((string) ($validated['mapel'] ?? ''));
+
         $assignment = GuruMapelAssignment::updateOrCreate(
             [
                 'guru_id' => $user->id,
                 'kelas_id' => $validated['kelas_id'],
                 'tahun_ajaran_id' => $active->id,
+                'mapel' => $normalizedMapel,
             ],
             [
-                'mapel' => $validated['mapel'] ?? null,
                 'is_active' => (bool)($validated['is_active'] ?? true),
             ]
         );

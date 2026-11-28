@@ -17,19 +17,22 @@ class LaporanExport implements FromCollection, WithHeadings
 
     protected $tahunAjaranId;
 
-    public function __construct($tanggalMulai, $tanggalAkhir, $kelasFilter = null, $tahunAjaranId = null)
+    protected $kelasId;
+
+    public function __construct($tanggalMulai, $tanggalAkhir, $kelasFilter = null, $tahunAjaranId = null, $kelasId = null)
     {
         $this->tanggalMulai = $tanggalMulai;
         $this->tanggalAkhir = $tanggalAkhir;
         $this->kelasFilter = $kelasFilter;
         $this->tahunAjaranId = $tahunAjaranId;
+        $this->kelasId = $kelasId;
     }
 
     public function collection()
     {
         $query = DB::table('absensi')
             ->join('murid', 'absensi.murid_id', '=', 'murid.id')
-            ->join('kelas', 'murid.kelas_id', '=', 'kelas.id')
+            ->leftJoin('kelas', DB::raw('COALESCE(absensi.kelas_id, murid.kelas_id)'), '=', 'kelas.id')
             ->select(
                 'absensi.tanggal',
                 'murid.nis',
@@ -49,6 +52,8 @@ class LaporanExport implements FromCollection, WithHeadings
         // Add class filter if specified
         if ($this->kelasFilter) {
             $query->where('kelas.nama_kelas', $this->kelasFilter);
+        } elseif ($this->kelasId) {
+            $query->where('kelas.id', (int) $this->kelasId);
         }
 
         $data = $query->orderBy('absensi.tanggal', 'desc')
@@ -65,7 +70,7 @@ class LaporanExport implements FromCollection, WithHeadings
                 'tanggal' => $item->tanggal,
                 'nis' => $item->nis,
                 'nama_murid' => $item->nama_murid,
-                'nama_kelas' => $item->nama_kelas,
+                'nama_kelas' => $item->nama_kelas ?? '-',
                 'status' => $item->status,
                 'jam_datang' => $waktuFormatted ? $waktuFormatted.' WIB' : '-',
                 'keterangan' => $item->keterangan ?: '-',

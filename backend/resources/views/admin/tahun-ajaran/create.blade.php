@@ -69,13 +69,15 @@
                             </div>
 
                             <div class="form-check mb-2">
-                                <input type="checkbox" class="form-check-input" id="migrate_classes" name="migrate_classes" value="1" {{ old('migrate_classes') ? 'checked' : '' }}>
-                                <label class="form-check-label" for="migrate_classes">Migrasikan data kelas</label>
+                                <input type="hidden" name="migrate_classes" value="0">
+                                <input type="checkbox" class="form-check-input" id="migrate_classes" name="migrate_classes" value="1" {{ old('migrate_classes', true) ? 'checked' : '' }}>
+                                <label class="form-check-label" for="migrate_classes">Salin struktur rombel (Tingkat 10, 11, 12) dari periode sebelumnya</label>
                             </div>
 
                             <div class="form-check">
-                                <input type="checkbox" class="form-check-input" id="migrate_students" name="migrate_students" value="1" {{ old('migrate_students') ? 'checked' : '' }}>
-                                <label class="form-check-label" for="migrate_students">Migrasikan data murid</label>
+                                <input type="hidden" name="migrate_students" value="0">
+                                <input type="checkbox" class="form-check-input" id="migrate_students" name="migrate_students" value="1" {{ old('migrate_students', true) ? 'checked' : '' }}>
+                                <label class="form-check-label" for="migrate_students">Naikkan tingkat murid (10 → 11 → 12) &amp; luluskan kelas 12</label>
                             </div>
                         </div>
 

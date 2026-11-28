@@ -2,17 +2,22 @@
 @section('title', 'Tambah Murid')
 
 @section('content')
-    <div class="container-fluid">
-        <div class="d-flex justify-content-between align-items-center mb-3">
-            <h3 class="mb-0">Tambah Murid</h3>
-            <a href="{{ route('admin.murid.index') }}" class="btn btn-secondary">
-                <i class="fas fa-arrow-left me-1"></i> Kembali
+    <div class="container-fluid px-0">
+        <div class="ea-page-header">
+            <div>
+                <h2 class="ea-page-title">Tambah Murid</h2>
+                <p class="ea-page-subtitle">Daftarkan murid baru pada tahun ajaran aktif</p>
+            </div>
+            <a href="{{ route('admin.murid.index') }}" class="btn btn-outline-secondary">
+                <i class="fas fa-arrow-left me-1" aria-hidden="true"></i> Kembali
             </a>
         </div>
 
+        @include('partials.alerts')
+
         <div class="card">
             <div class="card-header">
-                <h5 class="mb-0">Form Tambah Murid</h5>
+                <h3 class="h6 mb-0 fw-bold">Form Tambah Murid</h3>
             </div>
             <div class="card-body">
                 <form action="{{ route('admin.murid.store') }}" method="POST" enctype="multipart/form-data">

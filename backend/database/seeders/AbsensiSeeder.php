@@ -29,11 +29,12 @@ class AbsensiSeeder extends Seeder
         $today = Carbon::now('Asia/Jakarta');
 
         // Ambil data murid dan guru untuk tahun ajaran aktif
-        $muridNisMap = Murid::where('tahun_ajaran_id', $tahunAjaran->id)
+        $murids = Murid::where('tahun_ajaran_id', $tahunAjaran->id)
             ->where('is_hibernated', false)
             ->where('status', 'aktif')
-            ->pluck('id', 'nis')
-            ->all();
+            ->get(['id', 'nis', 'kelas_id']);
+        $muridNisMap = $murids->pluck('id', 'nis')->all();
+        $muridKelasMap = $murids->pluck('kelas_id', 'id')->all();
         $guruNipMap = Guru::pluck('id', 'nip')->all();
 
         $sampleNIS = array_keys($muridNisMap);
@@ -84,6 +85,7 @@ class AbsensiSeeder extends Seeder
 
                 $absensiData[] = [
                     'murid_id' => $muridId,
+                    'kelas_id' => $muridKelasMap[$muridId] ?? null,
                     'guru_id' => $guruId,
                     'tahun_ajaran_id' => $tahunAjaran->id,
                     'tanggal' => $tanggal->format('Y-m-d'),

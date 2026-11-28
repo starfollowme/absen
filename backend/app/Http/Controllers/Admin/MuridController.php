@@ -52,6 +52,9 @@ class MuridController extends Controller
                 $query->whereNull('gambar');
             }
         }
+        if ($request->filled('status') && in_array($request->status, ['aktif', 'nonaktif', 'lulus'], true)) {
+            $query->where('status', $request->status);
+        }
         if ($request->filled('date_from')) {
             $query->whereDate('created_at', '>=', $request->date_from);
         }
@@ -70,7 +73,20 @@ class MuridController extends Controller
             });
         }
 
-        $murid = $query->orderBy('nama')->paginate((int) $request->get('per_page', 20));
+        $sortBy = (string) $request->input('sort_by', 'nama');
+        $sortOrder = strtolower((string) $request->input('sort_order', 'asc')) === 'desc' ? 'desc' : 'asc';
+        match ($sortBy) {
+            'nis' => $query->orderBy('nis', $sortOrder),
+            'created_at' => $query->orderBy('created_at', $sortOrder),
+            'kelas' => $query->orderBy(
+                Kelas::select('nama_kelas')->whereColumn('kelas.id', 'murid.kelas_id')->limit(1),
+                $sortOrder
+            ),
+            default => $query->orderBy('nama', $sortOrder),
+        };
+
+        $perPage = max(10, min(100, (int) $request->get('per_page', 20)));
+        $murid = $query->paginate($perPage);
         $murid->appends($request->query());
 
         $kelasList = Kelas::query()
@@ -120,7 +136,8 @@ class MuridController extends Controller
     {
         $murid->load([
             'kelas.tahunAjaran',
-            'absensi' => fn ($q) => $q->orderByDesc('tanggal'),
+            'tahunAjaran',
+            'absensi' => fn ($q) => $q->with('kelas')->orderByDesc('tanggal'),
         ]);
 
         return view('admin.murid.show', compact('murid'));
@@ -194,8 +211,13 @@ class MuridController extends Controller
             'nama' => ['required', 'string', 'max:100'],
             'kelas_id' => ['required', 'integer', $this->activeKelasRule($currentAcademicYear)],
             'jenis_kelamin' => ['nullable', Rule::in(['Laki-laki', 'Perempuan'])],
+            'status' => ['nullable', Rule::in(['aktif', 'lulus', 'nonaktif'])],
             'gambar' => ['nullable', 'image', 'mimes:jpeg,png,jpg,gif', 'max:2048'],
         ]);
+
+        if (isset($validated['status'])) {
+            $validated['is_hibernated'] = $validated['status'] === 'lulus';
+        }
 
         if ($request->hasFile('gambar')) {
             if ($murid->gambar) {
@@ -211,6 +233,11 @@ class MuridController extends Controller
 
     public function destroy(Murid $murid)
     {
+        if ($murid->absensi()->exists()) {
+            return redirect()->route('admin.murid.index')
+                ->with('error', "Tidak dapat menghapus murid {$murid->nama} karena sudah memiliki riwayat absensi. Ubah status murid menjadi Nonaktif atau Lulus melalui menu Edit.");
+        }
+
         try {
             if ($murid->gambar) {
                 Storage::disk('public')->delete($murid->gambar);

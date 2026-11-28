@@ -21,6 +21,14 @@ class GuruMapelAssignment extends Model
         'is_active' => 'boolean',
     ];
 
+    /**
+     * Normalize nullable mapel into empty string so composite unique constraints stay deterministic.
+     */
+    public function setMapelAttribute(?string $value): void
+    {
+        $this->attributes['mapel'] = trim((string) ($value ?? ''));
+    }
+
     public function guru(): BelongsTo
     {
         return $this->belongsTo(Guru::class);

@@ -23,28 +23,48 @@ class LaporanController extends Controller
         $tanggalAkhir = $request->input('tanggal_akhir', $todayWib);
         $kelasFilter = $request->input('kelas');
         $kelasIdFilter = $request->input('kelas_id');
-        $tahunAjaranId = $request->has('tahun_ajaran_id')
-            ? $request->input('tahun_ajaran_id')
-            : TahunAjaran::getActive()?->id;
+        $selectedKelas = $kelasIdFilter ? Kelas::find((int) $kelasIdFilter) : null;
 
-        $query = DB::table('absensi')
+        if ($request->has('tahun_ajaran_id')) {
+            $tahunAjaranId = $request->input('tahun_ajaran_id');
+        } elseif ($selectedKelas && $selectedKelas->tahun_ajaran_id) {
+            $tahunAjaranId = $selectedKelas->tahun_ajaran_id;
+        } else {
+            $tahunAjaranId = TahunAjaran::getActive()?->id;
+        }
+
+        $baseQuery = DB::table('absensi')
             ->join('murid', 'absensi.murid_id', '=', 'murid.id')
-            ->join('kelas', 'murid.kelas_id', '=', 'kelas.id')
-            ->select('absensi.*', 'murid.nama as nama_murid', 'murid.nis', 'kelas.nama_kelas')
+            ->leftJoin('kelas', DB::raw('COALESCE(absensi.kelas_id, murid.kelas_id)'), '=', 'kelas.id')
             ->whereBetween('absensi.tanggal', [$tanggalMulai, $tanggalAkhir]);
 
         if ($tahunAjaranId) {
-            $query->where('absensi.tahun_ajaran_id', $tahunAjaranId);
+            $baseQuery->where('absensi.tahun_ajaran_id', $tahunAjaranId);
         }
 
         // Add class filter if specified
         if ($kelasFilter) {
-            $query->where('kelas.nama_kelas', $kelasFilter);
+            $baseQuery->where('kelas.nama_kelas', $kelasFilter);
         } elseif ($kelasIdFilter) {
-            $query->where('kelas.id', (int) $kelasIdFilter);
+            $baseQuery->where('kelas.id', (int) $kelasIdFilter);
         }
 
-        $absensi = $query->orderBy('absensi.tanggal', 'desc')
+        $rawSummary = (clone $baseQuery)
+            ->select('absensi.status', DB::raw('count(*) as total'))
+            ->groupBy('absensi.status')
+            ->pluck('total', 'status');
+
+        $statusSummary = [
+            'Hadir' => (int) ($rawSummary['Hadir'] ?? 0),
+            'Terlambat' => (int) ($rawSummary['Terlambat'] ?? 0),
+            'Sakit' => (int) ($rawSummary['Sakit'] ?? 0),
+            'Izin' => (int) ($rawSummary['Izin'] ?? 0),
+            'Alpha' => (int) ($rawSummary['Alpha'] ?? 0),
+        ];
+
+        $absensi = (clone $baseQuery)
+            ->select('absensi.*', 'murid.nama as nama_murid', 'murid.nis', 'kelas.nama_kelas')
+            ->orderBy('absensi.tanggal', 'desc')
             ->orderBy('kelas.nama_kelas', 'asc')
             ->orderBy('murid.nama', 'asc')
             ->paginate(20)
@@ -70,7 +90,9 @@ class LaporanController extends Controller
             'tanggalAkhir',
             'kelasList',
             'tahunAjaranList',
-            'tahunAjaranId'
+            'tahunAjaranId',
+            'kelasIdFilter',
+            'statusSummary'
         ));
     }
 
@@ -80,12 +102,19 @@ class LaporanController extends Controller
         $tanggalMulai = $request->input('tanggal_mulai', $todayWib);
         $tanggalAkhir = $request->input('tanggal_akhir', $todayWib);
         $kelasFilter = $request->input('kelas');
-        $tahunAjaranId = $request->has('tahun_ajaran_id')
-            ? $request->input('tahun_ajaran_id')
-            : TahunAjaran::getActive()?->id;
+        $kelasIdFilter = $request->input('kelas_id');
+        $selectedKelas = $kelasIdFilter ? Kelas::find((int) $kelasIdFilter) : null;
+
+        if ($request->has('tahun_ajaran_id')) {
+            $tahunAjaranId = $request->input('tahun_ajaran_id');
+        } elseif ($selectedKelas && $selectedKelas->tahun_ajaran_id) {
+            $tahunAjaranId = $selectedKelas->tahun_ajaran_id;
+        } else {
+            $tahunAjaranId = TahunAjaran::getActive()?->id;
+        }
 
         return Excel::download(
-            new LaporanExport($tanggalMulai, $tanggalAkhir, $kelasFilter, $tahunAjaranId),
+            new LaporanExport($tanggalMulai, $tanggalAkhir, $kelasFilter, $tahunAjaranId, $kelasIdFilter),
             'laporan_absensi.xlsx'
         );
     }

@@ -2,12 +2,24 @@
 @section('title', 'Edit Kelas - ' . $kelas->nama_kelas)
 
 @section('content')
-    <div class="container-fluid">
+    <div class="container-fluid px-0">
+        <div class="ea-page-header">
+            <div>
+                <h2 class="ea-page-title">Edit Kelas: {{ $kelas->nama_kelas }}</h2>
+                <p class="ea-page-subtitle">Perbarui informasi rombel dan penugasan wali kelas</p>
+            </div>
+            <a href="{{ route('admin.kelas.index') }}" class="btn btn-outline-secondary">
+                <i class="fas fa-arrow-left me-1" aria-hidden="true"></i> Kembali
+            </a>
+        </div>
+
         <div class="row justify-content-center">
             <div class="col-lg-8">
+                @include('partials.alerts')
+
                 <div class="card">
                     <div class="card-header">
-                        <h5 class="mb-0">Edit Kelas: {{ $kelas->nama_kelas }}</h5>
+                        <h3 class="h6 mb-0 fw-bold">Form Edit Kelas</h3>
                     </div>
                     <div class="card-body">
                         <form action="{{ route('admin.kelas.update', $kelas) }}" method="POST">

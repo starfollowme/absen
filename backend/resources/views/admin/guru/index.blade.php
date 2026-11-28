@@ -80,10 +80,10 @@
                                         <a href="{{ route('admin.guru.edit', $g->id) }}" class="btn btn-outline-warning btn-sm" data-bs-toggle="tooltip" title="Edit Data" aria-label="Edit {{ $g->nama }}">
                                             <i class="fas fa-pencil-alt" aria-hidden="true"></i>
                                         </a>
-                                        <form action="{{ route('admin.guru.destroy', $g->id) }}" method="POST" class="d-inline" id="delete-form-{{ $g->id }}">
+                                        <form action="{{ route('admin.guru.destroy', $g->id) }}" method="POST" class="d-inline" data-confirm="Hapus data guru {{ $g->nama }}? Penugasan aktif akan ikut dihapus dan catatan absensi lama tetap tersimpan." data-confirm-title="Hapus Data Guru?">
                                             @csrf
                                             @method('DELETE')
-                                            <button type="button" class="btn btn-outline-danger btn-sm" onclick="deleteConfirm('{{ $g->id }}')" data-bs-toggle="tooltip" title="Hapus Data" aria-label="Hapus {{ $g->nama }}">
+                                            <button type="submit" class="btn btn-outline-danger btn-sm" data-bs-toggle="tooltip" title="Hapus Data" aria-label="Hapus {{ $g->nama }}">
                                                 <i class="fas fa-trash-alt" aria-hidden="true"></i>
                                             </button>
                                         </form>
@@ -127,22 +127,5 @@
             new bootstrap.Tooltip(el);
         });
     });
-
-    function deleteConfirm(id) {
-        Swal.fire({
-            title: 'Hapus data guru?',
-            text: 'Data yang dihapus tidak dapat dikembalikan.',
-            icon: 'warning',
-            showCancelButton: true,
-            confirmButtonColor: '#DC2626',
-            cancelButtonColor: '#64748B',
-            confirmButtonText: 'Ya, hapus',
-            cancelButtonText: 'Batal'
-        }).then((result) => {
-            if (result.isConfirmed) {
-                document.getElementById('delete-form-' + id).submit();
-            }
-        });
-    }
 </script>
 @endpush

@@ -46,6 +46,14 @@
     </div>
 @endif
 
+@if (session('info'))
+    <div class="alert alert-info alert-dismissible fade show d-flex align-items-start gap-2" role="alert">
+        <i class="fas fa-info-circle mt-1" aria-hidden="true"></i>
+        <div class="flex-grow-1">{{ session('info') }}</div>
+        <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Tutup notifikasi"></button>
+    </div>
+@endif
+
 @if (session('error'))
     <div class="alert alert-danger alert-dismissible fade show d-flex align-items-start gap-2" role="alert">
         <i class="fas fa-times-circle mt-1" aria-hidden="true"></i>

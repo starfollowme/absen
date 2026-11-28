@@ -9,7 +9,7 @@
                 <h2 class="ea-page-title">Laporan Absensi</h2>
                 <p class="ea-page-subtitle">Pantau riwayat kehadiran siswa dan ekspor ke format Excel</p>
             </div>
-            <a href="{{ route('admin.laporan.export', ['tanggal_mulai' => $tanggalMulai, 'tanggal_akhir' => $tanggalAkhir, 'kelas' => request('kelas'), 'tahun_ajaran_id' => request()->has('tahun_ajaran_id') ? (request('tahun_ajaran_id') ?? '') : $tahunAjaranId]) }}"
+            <a href="{{ route('admin.laporan.export', ['tanggal_mulai' => $tanggalMulai, 'tanggal_akhir' => $tanggalAkhir, 'kelas' => request('kelas'), 'kelas_id' => $kelasIdFilter ?? request('kelas_id'), 'tahun_ajaran_id' => request()->has('tahun_ajaran_id') ? (request('tahun_ajaran_id') ?? '') : $tahunAjaranId]) }}"
                class="btn btn-success">
                 <i class="fas fa-file-excel me-2" aria-hidden="true"></i>Export ke Excel
             </a>
@@ -48,20 +48,43 @@
                         <select class="form-select" id="kelas" name="kelas">
                             <option value="">Semua Kelas</option>
                             @foreach ($kelasList as $kelas)
-                                <option value="{{ $kelas->nama_kelas }}" {{ request('kelas') == $kelas->nama_kelas ? 'selected' : '' }}>
+                                <option value="{{ $kelas->nama_kelas }}" {{ request('kelas') == $kelas->nama_kelas || ((string) ($kelasIdFilter ?? '') === (string) $kelas->id && ! request('kelas')) ? 'selected' : '' }}>
                                     {{ $kelas->nama_kelas }}
                                 </option>
                             @endforeach
                         </select>
                     </div>
                     <div class="col-md-2 d-flex gap-2">
-                        <button type="submit" class="btn btn-primary w-100">
+                        <button type="submit" class="btn btn-primary flex-grow-1">
                             <i class="fas fa-search me-1" aria-hidden="true"></i> Terapkan
                         </button>
+                        @if(request()->hasAny(['tanggal_mulai', 'tanggal_akhir', 'kelas', 'kelas_id', 'tahun_ajaran_id']))
+                            <a href="{{ route('admin.laporan.index') }}" class="btn btn-outline-secondary" title="Reset filter" aria-label="Reset filter">
+                                <i class="fas fa-times" aria-hidden="true"></i> Reset
+                            </a>
+                        @endif
                     </div>
                 </form>
             </div>
         </div>
+
+        @if(isset($statusSummary))
+        <div class="row g-3 mb-4">
+            @foreach(['Hadir' => ['success', 'user-check'], 'Terlambat' => ['warning', 'clock'], 'Sakit' => ['info', 'notes-medical'], 'Izin' => ['primary', 'envelope-open-text'], 'Alpha' => ['danger', 'user-times']] as $stLabel => [$stColor, $stIcon])
+                <div class="col-6 col-md-4 col-lg">
+                    <div class="ea-stat-card d-flex align-items-center gap-3">
+                        <div class="ea-stat-icon bg-{{ $stColor }}-subtle text-{{ $stColor }}">
+                            <i class="fas fa-{{ $stIcon }}" aria-hidden="true"></i>
+                        </div>
+                        <div>
+                            <div class="ea-stat-label">{{ $stLabel }}</div>
+                            <div class="ea-stat-value">{{ $statusSummary[$stLabel] ?? 0 }}</div>
+                        </div>
+                    </div>
+                </div>
+            @endforeach
+        </div>
+        @endif
 
         <div class="card">
             <div class="card-header d-flex justify-content-between align-items-center">

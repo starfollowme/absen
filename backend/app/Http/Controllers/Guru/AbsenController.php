@@ -78,7 +78,16 @@ class AbsenController extends Controller
             ? $kelas->murid()->active()->select('id', 'nama', 'nis')->orderBy('nama')->get()
             : collect();
 
-        return view('guru.absen.index', compact('murid', 'kelas', 'kelasList'));
+        $todayAttendanceMap = collect();
+        if ($kelas && $murid->isNotEmpty()) {
+            $todayDate = Carbon::today('Asia/Jakarta')->toDateString();
+            $todayAttendanceMap = Absensi::whereIn('murid_id', $murid->pluck('id'))
+                ->whereDate('tanggal', $todayDate)
+                ->get()
+                ->keyBy('murid_id');
+        }
+
+        return view('guru.absen.index', compact('murid', 'kelas', 'kelasList', 'todayAttendanceMap'));
     }
 
     /**
@@ -171,6 +180,7 @@ class AbsenController extends Controller
                         'tanggal' => $today,
                     ],
                     [
+                        'kelas_id' => $entry['murid']->kelas_id,
                         'guru_id' => $guru->id,
                         'tahun_ajaran_id' => $entry['tahun_ajaran_id'],
                         'status' => $finalStatus,
@@ -200,9 +210,15 @@ class AbsenController extends Controller
         $activeYear = TahunAjaran::getActive();
         $taughtClassIds = $this->getTaughtClasses($guru, $activeYear)->pluck('id');
 
-        $query = Absensi::with(['murid.kelas'])
+        $query = Absensi::with(['murid.kelas', 'kelas'])
             ->when($activeYear, fn ($q) => $q->where('tahun_ajaran_id', $activeYear->id))
-            ->whereHas('murid', fn ($q) => $q->whereIn('kelas_id', $taughtClassIds));
+            ->where(function ($sub) use ($taughtClassIds) {
+                $sub->whereIn('kelas_id', $taughtClassIds)
+                    ->orWhere(function ($legacy) use ($taughtClassIds) {
+                        $legacy->whereNull('kelas_id')
+                            ->whereHas('murid', fn ($q) => $q->whereIn('kelas_id', $taughtClassIds));
+                    });
+            });
 
         if ($request->filled('tanggal')) {
             $query->whereDate('tanggal', $request->tanggal);

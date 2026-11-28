@@ -176,6 +176,37 @@
                     }
                 }, 5000);
             });
+
+            document.addEventListener('submit', function(e) {
+                const form = e.target;
+                if (!form || !form.matches('form[data-confirm]') || form.dataset.confirmed === 'true') {
+                    return;
+                }
+                e.preventDefault();
+                const message = form.dataset.confirm || 'Lanjutkan tindakan ini?';
+                if (typeof Swal === 'undefined') {
+                    if (window.confirm(message)) {
+                        form.dataset.confirmed = 'true';
+                        form.submit();
+                    }
+                    return;
+                }
+                Swal.fire({
+                    title: form.dataset.confirmTitle || 'Konfirmasi',
+                    text: message,
+                    icon: form.dataset.confirmIcon || 'warning',
+                    showCancelButton: true,
+                    confirmButtonColor: '#DC2626',
+                    cancelButtonColor: '#64748B',
+                    confirmButtonText: form.dataset.confirmButton || 'Ya, hapus',
+                    cancelButtonText: 'Batal'
+                }).then(function(result) {
+                    if (result.isConfirmed) {
+                        form.dataset.confirmed = 'true';
+                        form.submit();
+                    }
+                });
+            });
         });
     </script>
     @stack('scripts')

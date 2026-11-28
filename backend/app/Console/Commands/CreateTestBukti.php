@@ -57,6 +57,7 @@ class CreateTestBukti extends Command
                 'tanggal' => $today->toDateString(),
             ],
             [
+                'kelas_id' => $murid->kelas_id,
                 'guru_id' => $guruId,
                 'tahun_ajaran_id' => $activeYear->id,
                 'status' => 'Izin',
@@ -73,6 +74,7 @@ class CreateTestBukti extends Command
                 'tanggal' => $today->copy()->subDay()->toDateString(),
             ],
             [
+                'kelas_id' => $murid->kelas_id,
                 'guru_id' => $guruId,
                 'tahun_ajaran_id' => $activeYear->id,
                 'status' => 'Sakit',

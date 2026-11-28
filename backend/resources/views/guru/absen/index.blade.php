@@ -68,18 +68,32 @@
                             </thead>
                             <tbody>
                                 @forelse($murid as $index => $siswa)
+                                    @php
+                                        $existingToday = ($todayAttendanceMap ?? collect())->get($siswa->id);
+                                        $selectedStatus = old('status.' . $siswa->id, $existingToday?->status);
+                                        $recordedTime = $existingToday
+                                            ? \App\Models\Absensi::formatWibTime($existingToday->waktu_absen ?: $existingToday->jam_datang, 'H:i')
+                                            : null;
+                                    @endphp
                                     <tr>
                                         <td>{{ $index + 1 }}</td>
-                                        <td class="fw-semibold">{{ $siswa->nama }}</td>
+                                        <td>
+                                            <div class="fw-semibold">{{ $siswa->nama }}</div>
+                                            @if($existingToday)
+                                                <small class="text-muted">
+                                                    Tercatat: <strong>{{ $existingToday->status }}</strong>{{ $recordedTime ? ' (' . $recordedTime . ' WIB)' : '' }}
+                                                </small>
+                                            @endif
+                                        </td>
                                         <td><code>{{ $siswa->nis }}</code></td>
                                         <td>
                                             <select name="status[{{ $siswa->id }}]" class="form-select form-select-sm attendance-status-select" aria-label="Status kehadiran {{ $siswa->nama }}">
                                                 <option value="">Pilih Status</option>
-                                                <option value="Hadir">Hadir</option>
-                                                <option value="Terlambat">Terlambat</option>
-                                                <option value="Sakit">Sakit</option>
-                                                <option value="Izin">Izin</option>
-                                                <option value="Alpha">Alpha</option>
+                                                <option value="Hadir" {{ $selectedStatus === 'Hadir' ? 'selected' : '' }}>Hadir</option>
+                                                <option value="Terlambat" {{ $selectedStatus === 'Terlambat' ? 'selected' : '' }}>Terlambat</option>
+                                                <option value="Sakit" {{ $selectedStatus === 'Sakit' ? 'selected' : '' }}>Sakit</option>
+                                                <option value="Izin" {{ $selectedStatus === 'Izin' ? 'selected' : '' }}>Izin</option>
+                                                <option value="Alpha" {{ $selectedStatus === 'Alpha' ? 'selected' : '' }}>Alpha</option>
                                             </select>
                                         </td>
                                     </tr>

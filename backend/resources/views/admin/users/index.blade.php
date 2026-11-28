@@ -87,7 +87,7 @@
                                             <a href="{{ route('admin.users.edit', $user) }}" class="btn btn-sm btn-outline-warning" aria-label="Edit {{ $userName }}" title="Edit">
                                                 <i class="fas fa-edit" aria-hidden="true"></i>
                                             </a>
-                                            <form action="{{ route('admin.users.destroy', $user) }}" method="POST" class="d-inline" onsubmit="return confirm('Hapus user {{ $userName }}?')">
+                                            <form action="{{ route('admin.users.destroy', $user) }}" method="POST" class="d-inline" data-confirm="Hapus akun admin {{ $userName }}?" data-confirm-title="Hapus User?">
                                                 @csrf
                                                 @method('DELETE')
                                                 <button type="submit" class="btn btn-sm btn-outline-danger" aria-label="Hapus {{ $userName }}" title="Hapus">

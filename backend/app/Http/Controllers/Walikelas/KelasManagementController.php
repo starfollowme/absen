@@ -7,6 +7,7 @@ use App\Models\Absensi;
 use App\Models\Kelas;
 use App\Models\TahunAjaran;
 use App\Models\WaliKelasAssignment;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
@@ -143,6 +144,18 @@ class KelasManagementController extends Controller
         return view('walikelas.kelas.students', compact('kelas', 'students', 'todayDate'));
     }
 
+    private function scopeAttendanceForClass(Kelas $kelas): Builder
+    {
+        $muridIds = $kelas->murid->pluck('id');
+
+        return Absensi::query()
+            ->when($kelas->tahun_ajaran_id, fn ($q) => $q->where('tahun_ajaran_id', $kelas->tahun_ajaran_id))
+            ->where(function ($sub) use ($kelas, $muridIds) {
+                $sub->where('kelas_id', $kelas->id)
+                    ->orWhere(fn ($legacy) => $legacy->whereNull('kelas_id')->whereIn('murid_id', $muridIds));
+            });
+    }
+
     /**
      * View attendance reports
      */
@@ -156,10 +169,8 @@ class KelasManagementController extends Controller
         
         $tanggalMulai = $request->input('tanggal_mulai', Carbon::today('Asia/Jakarta')->toDateString());
         $tanggalAkhir = $request->input('tanggal_akhir', Carbon::today('Asia/Jakarta')->toDateString());
-        $muridIds = $kelas->murid->pluck('id');
         
-        $query = Absensi::whereIn('murid_id', $muridIds)
-            ->when($kelas->tahun_ajaran_id, fn ($q) => $q->where('tahun_ajaran_id', $kelas->tahun_ajaran_id))
+        $query = $this->scopeAttendanceForClass($kelas)
             ->with(['murid'])
             ->whereBetween('tanggal', [$tanggalMulai, $tanggalAkhir]);
         
@@ -175,8 +186,7 @@ class KelasManagementController extends Controller
         $absensi->appends($request->query());
         
         // Get attendance statistics
-        $statsBase = Absensi::whereIn('murid_id', $muridIds)
-            ->when($kelas->tahun_ajaran_id, fn ($q) => $q->where('tahun_ajaran_id', $kelas->tahun_ajaran_id))
+        $statsBase = $this->scopeAttendanceForClass($kelas)
             ->whereBetween('tanggal', [$tanggalMulai, $tanggalAkhir]);
 
         $stats = [
@@ -206,8 +216,7 @@ class KelasManagementController extends Controller
         $tanggalMulai = $request->input('tanggal_mulai', Carbon::today('Asia/Jakarta')->toDateString());
         $tanggalAkhir = $request->input('tanggal_akhir', Carbon::today('Asia/Jakarta')->toDateString());
         
-        $absensi = Absensi::whereIn('murid_id', $kelas->murid->pluck('id'))
-            ->when($kelas->tahun_ajaran_id, fn ($q) => $q->where('tahun_ajaran_id', $kelas->tahun_ajaran_id))
+        $absensi = $this->scopeAttendanceForClass($kelas)
             ->with(['murid'])
             ->whereBetween('tanggal', [$tanggalMulai, $tanggalAkhir])
             ->orderBy('tanggal', 'desc')
@@ -367,8 +376,7 @@ class KelasManagementController extends Controller
         $thisMonth = $now->copy()->startOfMonth()->toDateString();
         $endOfMonth = $now->copy()->endOfMonth()->toDateString();
         
-        $monthlyStats = Absensi::whereIn('murid_id', $muridIds)
-            ->when($kelas->tahun_ajaran_id, fn ($q) => $q->where('tahun_ajaran_id', $kelas->tahun_ajaran_id))
+        $monthlyStats = $this->scopeAttendanceForClass($kelas)
             ->whereBetween('tanggal', [$thisMonth, $endOfMonth])
             ->select('status', DB::raw('count(*) as total'))
             ->groupBy('status')
@@ -376,8 +384,7 @@ class KelasManagementController extends Controller
             ->pluck('total', 'status');
         
         // Recent attendance (last 7 days)
-        $recentAttendance = Absensi::whereIn('murid_id', $muridIds)
-            ->when($kelas->tahun_ajaran_id, fn ($q) => $q->where('tahun_ajaran_id', $kelas->tahun_ajaran_id))
+        $recentAttendance = $this->scopeAttendanceForClass($kelas)
             ->where('tanggal', '>=', $now->copy()->subDays(7)->toDateString())
             ->with(['murid'])
             ->orderBy('tanggal', 'desc')

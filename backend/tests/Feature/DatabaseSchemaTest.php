@@ -17,6 +17,7 @@ class DatabaseSchemaTest extends TestCase
         $this->assertSame('aplikasi_absensi_test', DB::connection()->getDatabaseName());
 
         $this->assertTrue(Schema::hasColumn('absensi', 'guru_id'));
+        $this->assertTrue(Schema::hasColumn('absensi', 'kelas_id'));
         $this->assertTrue(Schema::hasColumn('absensi', 'tahun_ajaran_id'));
         $this->assertFalse(Schema::hasColumn('absensi', 'user_id'));
 
@@ -30,13 +31,25 @@ class DatabaseSchemaTest extends TestCase
 
         $this->assertTrue(Schema::hasIndex('absensi', 'absensi_murid_tanggal_unique', 'unique'));
         $this->assertTrue(Schema::hasIndex('absensi', ['murid_id', 'tanggal'], 'unique'));
+        $this->assertTrue(Schema::hasIndex('absensi', 'absensi_kelas_tanggal_index'));
+        $this->assertTrue(Schema::hasIndex('absensi', 'absensi_tahun_kelas_tanggal_index'));
+        $this->assertFalse(Schema::hasIndex('absensi', 'absensi_murid_date_index'));
+        $this->assertFalse(Schema::hasIndex('absensi', 'absensi_murid_id_tanggal_index'));
+        $this->assertFalse(Schema::hasIndex('absensi', 'absensi_user_date_index'));
 
         $this->assertTrue(Schema::hasIndex('kelas', 'kelas_nama_tahun_unique', 'unique'));
         $this->assertTrue(Schema::hasIndex('kelas', ['nama_kelas', 'tahun_ajaran_id'], 'unique'));
         $this->assertFalse(Schema::hasIndex('kelas', ['nama_kelas'], 'unique'));
 
+        $this->assertTrue(Schema::hasIndex('guru_mapel_assignments', 'guru_kelas_tahun_mapel_unique', 'unique'));
+        $this->assertFalse(Schema::hasIndex('guru_mapel_assignments', 'guru_kelas_tahun_unique', 'unique'));
+
         $absensiColumns = collect(Schema::getColumns('absensi'))->keyBy('name');
         $this->assertTrue($absensiColumns['guru_id']['nullable']);
+        $this->assertTrue($absensiColumns['kelas_id']['nullable']);
+
+        $mapelColumns = collect(Schema::getColumns('guru_mapel_assignments'))->keyBy('name');
+        $this->assertFalse($mapelColumns['mapel']['nullable']);
 
         $muridColumns = collect(Schema::getColumns('murid'))->keyBy('name');
         $this->assertTrue($muridColumns['password']['nullable']);
@@ -120,6 +133,102 @@ class DatabaseSchemaTest extends TestCase
             'tahun_ajaran_id' => $tahunAjaran1,
             'tanggal' => '2026-11-27',
             'status' => 'Terlambat',
+        ]);
+    }
+
+    public function test_referential_restrict_and_multi_subject_mapel_uniqueness_are_enforced_by_database(): void
+    {
+        $tahunId = DB::table('tahun_ajaran')->insertGetId([
+            'nama_tahun' => '2025/2026',
+            'tahun_mulai' => 2025,
+            'tahun_selesai' => 2026,
+            'is_active' => true,
+        ]);
+
+        $kelasId = DB::table('kelas')->insertGetId([
+            'nama_kelas' => '10 PPLG 1',
+            'jurusan' => 'RPL',
+            'tingkat' => '10',
+            'tahun_ajaran_id' => $tahunId,
+        ]);
+
+        $guruId = DB::table('gurus')->insertGetId([
+            'nip' => '198001012005011001',
+            'nama' => 'Guru Schema',
+            'email' => 'guru.schema@example.test',
+            'password' => bcrypt('Secret123!'),
+        ]);
+
+        $muridId = DB::table('murid')->insertGetId([
+            'nis' => '250999',
+            'nama' => 'Murid Schema',
+            'password' => null,
+            'kelas_id' => $kelasId,
+            'tahun_ajaran_id' => $tahunId,
+        ]);
+
+        DB::table('absensi')->insert([
+            'murid_id' => $muridId,
+            'kelas_id' => $kelasId,
+            'guru_id' => $guruId,
+            'tahun_ajaran_id' => $tahunId,
+            'tanggal' => '2026-11-28',
+            'status' => 'Hadir',
+        ]);
+
+        $schemaDb = DB::connection()->getDatabaseName();
+        $fkRules = collect(DB::select(
+            'SELECT k.TABLE_NAME, k.COLUMN_NAME, r.DELETE_RULE
+             FROM information_schema.KEY_COLUMN_USAGE k
+             JOIN information_schema.REFERENTIAL_CONSTRAINTS r
+               ON k.CONSTRAINT_SCHEMA = r.CONSTRAINT_SCHEMA
+              AND k.CONSTRAINT_NAME = r.CONSTRAINT_NAME
+             WHERE k.TABLE_SCHEMA = ? AND k.REFERENCED_TABLE_NAME IS NOT NULL',
+            [$schemaDb]
+        ))->mapWithKeys(fn ($row) => ["{$row->TABLE_NAME}.{$row->COLUMN_NAME}" => $row->DELETE_RULE]);
+
+        $this->assertSame('RESTRICT', $fkRules['kelas.tahun_ajaran_id'] ?? null);
+        $this->assertSame('RESTRICT', $fkRules['murid.kelas_id'] ?? null);
+        $this->assertSame('RESTRICT', $fkRules['murid.tahun_ajaran_id'] ?? null);
+        $this->assertSame('RESTRICT', $fkRules['absensi.murid_id'] ?? null);
+        $this->assertSame('RESTRICT', $fkRules['absensi.tahun_ajaran_id'] ?? null);
+        $this->assertSame('SET NULL', $fkRules['absensi.kelas_id'] ?? null);
+        $this->assertSame('SET NULL', $fkRules['absensi.guru_id'] ?? null);
+
+        // Deleting Murid directly at SQL level must fail rather than cascade-wipe Absensi.
+        $threwRestrict = false;
+        try {
+            DB::table('murid')->where('id', $muridId)->delete();
+        } catch (QueryException $e) {
+            $threwRestrict = true;
+        }
+        $this->assertTrue($threwRestrict, 'Expected RESTRICT constraint when deleting Murid with Absensi.');
+        $this->assertDatabaseHas('absensi', ['murid_id' => $muridId, 'kelas_id' => $kelasId]);
+
+        // Same Guru can teach two distinct subjects in the same Kelas & TahunAjaran.
+        DB::table('guru_mapel_assignments')->insert([
+            'guru_id' => $guruId,
+            'kelas_id' => $kelasId,
+            'tahun_ajaran_id' => $tahunId,
+            'mapel' => 'Pemrograman Web',
+            'is_active' => true,
+        ]);
+        DB::table('guru_mapel_assignments')->insert([
+            'guru_id' => $guruId,
+            'kelas_id' => $kelasId,
+            'tahun_ajaran_id' => $tahunId,
+            'mapel' => 'Basis Data',
+            'is_active' => true,
+        ]);
+
+        // Exact duplicate (guru_id, kelas_id, tahun_ajaran_id, mapel) still fails cleanly.
+        $this->expectException(QueryException::class);
+        DB::table('guru_mapel_assignments')->insert([
+            'guru_id' => $guruId,
+            'kelas_id' => $kelasId,
+            'tahun_ajaran_id' => $tahunId,
+            'mapel' => 'Pemrograman Web',
+            'is_active' => true,
         ]);
     }
 }

@@ -105,10 +105,10 @@
                                     @endif
 
                                     @if(!$tahunAjaran->is_active && !$tahunAjaran->hasRelatedData())
-                                    <form action="{{ route('admin.tahun-ajaran.destroy', $tahunAjaran->id) }}" method="POST" class="d-inline">
+                                    <form action="{{ route('admin.tahun-ajaran.destroy', $tahunAjaran->id) }}" method="POST" class="d-inline" data-confirm="Yakin ingin menghapus tahun ajaran {{ $tahunAjaran->nama_tahun }}?" data-confirm-title="Hapus Tahun Ajaran?">
                                         @csrf
                                         @method('DELETE')
-                                        <button type="submit" class="btn btn-outline-danger btn-sm" onclick="return confirm('Yakin ingin menghapus tahun ajaran ini?')" aria-label="Hapus {{ $tahunAjaran->nama_tahun }}">
+                                        <button type="submit" class="btn btn-outline-danger btn-sm" aria-label="Hapus {{ $tahunAjaran->nama_tahun }}">
                                             <i class="fas fa-trash" aria-hidden="true"></i>
                                         </button>
                                     </form>

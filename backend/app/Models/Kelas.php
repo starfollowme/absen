@@ -6,7 +6,6 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
-use Illuminate\Database\Eloquent\Relations\HasManyThrough;
 use Illuminate\Database\Eloquent\Builder;
 
 class Kelas extends Model
@@ -57,18 +56,11 @@ class Kelas extends Model
     }
     
     /**
-     * Relasi ke absensi melalui murid
+     * Relasi ke absensi yang tercatat pada kelas ini
      */
-    public function absensi(): HasManyThrough
+    public function absensi(): HasMany
     {
-        return $this->hasManyThrough(
-            Absensi::class,
-            Murid::class,
-            'kelas_id', // Foreign key on Murid table
-            'murid_id', // Foreign key on Absensi table
-            'id', // Local key on Kelas table
-            'id' // Local key on Murid table
-        );
+        return $this->hasMany(Absensi::class, 'kelas_id', 'id');
     }
 
     /**

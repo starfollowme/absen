@@ -2,17 +2,22 @@
 @section('title', 'Edit Murid')
 
 @section('content')
-    <div class="container-fluid">
-        <div class="d-flex justify-content-between align-items-center mb-3">
-            <h3 class="mb-0">Edit Murid</h3>
-            <a href="{{ route('admin.murid.index') }}" class="btn btn-secondary">
-                <i class="fas fa-arrow-left me-1"></i> Kembali
+    <div class="container-fluid px-0">
+        <div class="ea-page-header">
+            <div>
+                <h2 class="ea-page-title">Edit Murid</h2>
+                <p class="ea-page-subtitle">Perbarui identitas, kelas, atau status keaktifan murid</p>
+            </div>
+            <a href="{{ route('admin.murid.index') }}" class="btn btn-outline-secondary">
+                <i class="fas fa-arrow-left me-1" aria-hidden="true"></i> Kembali
             </a>
         </div>
 
+        @include('partials.alerts')
+
         <div class="card">
             <div class="card-header">
-                <h5 class="mb-0">Form Edit Murid</h5>
+                <h3 class="h6 mb-0 fw-bold">Form Edit Murid</h3>
             </div>
             <div class="card-body">
                 <form action="{{ route('admin.murid.update', $murid) }}" method="POST" enctype="multipart/form-data">
@@ -81,6 +86,20 @@
                                     @endforeach
                                 </select>
                                 @error('kelas_id')
+                                    <div class="invalid-feedback">{{ $message }}</div>
+                                @enderror
+                            </div>
+
+                            {{-- Status --}}
+                            <div class="mb-3">
+                                <label for="status" class="form-label">Status Murid</label>
+                                <select class="form-select @error('status') is-invalid @enderror" id="status" name="status">
+                                    <option value="aktif" {{ old('status', $murid->status ?? 'aktif') === 'aktif' ? 'selected' : '' }}>Aktif</option>
+                                    <option value="nonaktif" {{ old('status', $murid->status) === 'nonaktif' ? 'selected' : '' }}>Nonaktif</option>
+                                    <option value="lulus" {{ old('status', $murid->status) === 'lulus' ? 'selected' : '' }}>Lulus</option>
+                                </select>
+                                <div class="form-text">Ubah ke Nonaktif/Lulus jika murid tidak lagi aktif bersekolah (histori absensi tetap aman).</div>
+                                @error('status')
                                     <div class="invalid-feedback">{{ $message }}</div>
                                 @enderror
                             </div>

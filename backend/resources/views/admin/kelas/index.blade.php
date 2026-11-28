@@ -178,7 +178,7 @@
                                             <a href="{{ route('admin.kelas.edit', $k) }}" class="btn btn-sm btn-outline-warning" title="Edit" aria-label="Edit {{ $k->nama_kelas }}">
                                                 <i class="fas fa-edit" aria-hidden="true"></i>
                                             </a>
-                                            <form action="{{ route('admin.kelas.destroy', $k) }}" method="POST" class="d-inline" onsubmit="return confirm('Hapus kelas {{ $k->nama_kelas }}?')">
+                                            <form action="{{ route('admin.kelas.destroy', $k) }}" method="POST" class="d-inline" data-confirm="Hapus kelas {{ $k->nama_kelas }}? Pastikan tidak ada murid yang masih terdaftar." data-confirm-title="Hapus Kelas?">
                                                 @csrf
                                                 @method('DELETE')
                                                 <button type="submit" class="btn btn-sm btn-outline-danger" title="Hapus" aria-label="Hapus {{ $k->nama_kelas }}">

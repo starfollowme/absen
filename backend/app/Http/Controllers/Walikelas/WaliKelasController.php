@@ -315,9 +315,13 @@ class WaliKelasController extends Controller
             
             $activeStudentIds = $kelas->murid()->active()->pluck('id');
 
-            $query = Absensi::with(['murid'])
+            $query = Absensi::with(['murid', 'kelas'])
                 ->whereIn('murid_id', $activeStudentIds)
                 ->when($kelas->tahun_ajaran_id, fn ($q) => $q->where('tahun_ajaran_id', $kelas->tahun_ajaran_id))
+                ->where(function ($sub) use ($kelas) {
+                    $sub->where('kelas_id', $kelas->id)
+                        ->orWhereNull('kelas_id');
+                })
                 ->where(function($q) {
                     $q->whereIn('status', ['izin', 'sakit', 'Izin', 'Sakit']);
                 })
@@ -398,9 +402,13 @@ class WaliKelasController extends Controller
             
             $activeStudentIds = $kelas->murid()->active()->pluck('id');
 
-            $query = Absensi::with(['murid'])
+            $query = Absensi::with(['murid', 'kelas'])
                 ->whereIn('murid_id', $activeStudentIds)
                 ->when($kelas->tahun_ajaran_id, fn ($q) => $q->where('tahun_ajaran_id', $kelas->tahun_ajaran_id))
+                ->where(function ($sub) use ($kelas) {
+                    $sub->where('kelas_id', $kelas->id)
+                        ->orWhereNull('kelas_id');
+                })
                 ->whereMonth('tanggal', $bulan)
                 ->whereYear('tanggal', $tahun);
 

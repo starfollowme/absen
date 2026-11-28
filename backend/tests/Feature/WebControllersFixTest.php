@@ -759,6 +759,14 @@ class WebControllersFixTest extends TestCase
             'is_active' => 1,
         ])->assertRedirect();
 
+        // Adding a second subject for the same guru & class in the same year must NOT overwrite the first.
+        $this->post(route('admin.assignments.store'), [
+            'guru_id' => $guru->id,
+            'kelas_id' => $kelas->id,
+            'mapel' => 'Administrasi Sistem',
+            'is_active' => 1,
+        ])->assertRedirect();
+
         $this->assertDatabaseHas('guru_mapel_assignments', [
             'guru_id' => $guru->id,
             'kelas_id' => $kelas->id,
@@ -766,13 +774,21 @@ class WebControllersFixTest extends TestCase
             'mapel' => 'Jaringan Dasar',
             'is_active' => true,
         ]);
+        $this->assertDatabaseHas('guru_mapel_assignments', [
+            'guru_id' => $guru->id,
+            'kelas_id' => $kelas->id,
+            'tahun_ajaran_id' => $activeYear->id,
+            'mapel' => 'Administrasi Sistem',
+            'is_active' => true,
+        ]);
 
-        // AbsensiSeeder sources teachers from Guru and populates guru_id + tahun_ajaran_id.
+        // AbsensiSeeder sources teachers from Guru and populates guru_id + tahun_ajaran_id + kelas_id.
         $this->seed(AbsensiSeeder::class);
 
         $this->assertDatabaseHas('absensi', [
             'murid_id' => $murid->id,
             'guru_id' => $guru->id,
+            'kelas_id' => $kelas->id,
             'tahun_ajaran_id' => $activeYear->id,
         ]);
     }
@@ -1235,5 +1251,60 @@ class WebControllersFixTest extends TestCase
     {
         $this->get('/test-admin-route')->assertNotFound();
         $this->get('/test-admin-check')->assertNotFound();
+    }
+
+    public function test_guru_attendance_form_preselects_existing_today_status_and_murid_history_shows_terlambat_card(): void
+    {
+        Carbon::setTestNow(Carbon::create(2026, 11, 28, 7, 15, 0, 'Asia/Jakarta'));
+
+        $activeYear = $this->createActiveYear('2026/2027', 2026, 2027, true);
+        $guru = $this->createGuru(['nama' => 'Guru Preselect', 'is_wali_kelas' => false]);
+        $kelas = Kelas::create([
+            'nama_kelas' => '11 DKV 1',
+            'jurusan' => 'DKV',
+            'tingkat' => '11',
+            'tahun_ajaran_id' => $activeYear->id,
+            'is_hibernated' => false,
+        ]);
+        GuruMapelAssignment::create([
+            'guru_id' => $guru->id,
+            'kelas_id' => $kelas->id,
+            'tahun_ajaran_id' => $activeYear->id,
+            'mapel' => 'Desain Grafis',
+            'is_active' => true,
+        ]);
+
+        $murid = Murid::create([
+            'nis' => '26110001',
+            'nama' => 'Dina Terlambat',
+            'jenis_kelamin' => 'Perempuan',
+            'password' => 'Pass1234!',
+            'kelas_id' => $kelas->id,
+            'tahun_ajaran_id' => $activeYear->id,
+            'status' => 'aktif',
+            'is_hibernated' => false,
+        ]);
+
+        Absensi::create([
+            'murid_id' => $murid->id,
+            'guru_id' => null,
+            'kelas_id' => $kelas->id,
+            'tahun_ajaran_id' => $activeYear->id,
+            'tanggal' => '2026-11-28',
+            'status' => 'Terlambat',
+            'jam_datang' => '06:45:00',
+            'waktu_absen' => '06:45:00',
+        ]);
+
+        $this->actingAs($guru, 'guru')
+            ->get(route('guru.attendance.index', ['kelas_id' => $kelas->id]))
+            ->assertOk()
+            ->assertSee('<option value="Terlambat" selected>', false)
+            ->assertSee('06:45 WIB');
+
+        $this->actingAs($murid, 'murid')
+            ->get(route('murid.attendance.index'))
+            ->assertOk()
+            ->assertSee('<div class="ea-stat-label">Terlambat</div>', false);
     }
 }

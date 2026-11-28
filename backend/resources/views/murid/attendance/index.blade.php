@@ -35,6 +35,15 @@
         </div>
         <div class="col-6 col-md-4 col-lg">
             <div class="ea-stat-card d-flex align-items-center gap-3">
+                <div class="ea-stat-icon bg-warning-subtle text-warning"><i class="fas fa-clock" aria-hidden="true"></i></div>
+                <div>
+                    <div class="ea-stat-label">Terlambat</div>
+                    <div class="ea-stat-value">{{ $statistics['terlambat'] ?? 0 }}</div>
+                </div>
+            </div>
+        </div>
+        <div class="col-6 col-md-4 col-lg">
+            <div class="ea-stat-card d-flex align-items-center gap-3">
                 <div class="ea-stat-icon bg-info-subtle text-info"><i class="fas fa-notes-medical" aria-hidden="true"></i></div>
                 <div>
                     <div class="ea-stat-label">Sakit</div>
@@ -44,7 +53,7 @@
         </div>
         <div class="col-6 col-md-4 col-lg">
             <div class="ea-stat-card d-flex align-items-center gap-3">
-                <div class="ea-stat-icon bg-warning-subtle text-warning"><i class="fas fa-envelope-open-text" aria-hidden="true"></i></div>
+                <div class="ea-stat-icon bg-primary-subtle text-primary"><i class="fas fa-envelope-open-text" aria-hidden="true"></i></div>
                 <div>
                     <div class="ea-stat-label">Izin</div>
                     <div class="ea-stat-value">{{ $statistics['izin'] ?? 0 }}</div>

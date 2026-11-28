@@ -123,7 +123,13 @@ class AbsensiController extends Controller
         if ($user instanceof Admin) {
             $query->when($activeYear, fn ($q) => $q->where('tahun_ajaran_id', $activeYear->id));
             if ($requestedKelasId) {
-                $query->whereHas('murid', fn ($q) => $q->where('kelas_id', $requestedKelasId));
+                $query->where(function ($sub) use ($requestedKelasId) {
+                    $sub->where('absensi.kelas_id', $requestedKelasId)
+                        ->orWhere(function ($legacy) use ($requestedKelasId) {
+                            $legacy->whereNull('absensi.kelas_id')
+                                ->whereHas('murid', fn ($q) => $q->where('kelas_id', $requestedKelasId));
+                        });
+                });
             }
             if ($requestedMuridId) {
                 $query->where('murid_id', $requestedMuridId);
@@ -158,11 +164,21 @@ class AbsensiController extends Controller
             }
 
             $query->where('tahun_ajaran_id', $activeYear->id)
-                ->whereHas('murid', function ($q) use ($taughtKelasIds, $requestedKelasId) {
-                    $q->whereIn('kelas_id', $taughtKelasIds);
-                    if ($requestedKelasId) {
-                        $q->where('kelas_id', $requestedKelasId);
-                    }
+                ->where(function ($sub) use ($taughtKelasIds, $requestedKelasId) {
+                    $sub->where(function ($q) use ($taughtKelasIds, $requestedKelasId) {
+                        $q->whereIn('absensi.kelas_id', $taughtKelasIds);
+                        if ($requestedKelasId) {
+                            $q->where('absensi.kelas_id', $requestedKelasId);
+                        }
+                    })->orWhere(function ($legacy) use ($taughtKelasIds, $requestedKelasId) {
+                        $legacy->whereNull('absensi.kelas_id')
+                            ->whereHas('murid', function ($q) use ($taughtKelasIds, $requestedKelasId) {
+                                $q->whereIn('kelas_id', $taughtKelasIds);
+                                if ($requestedKelasId) {
+                                    $q->where('kelas_id', $requestedKelasId);
+                                }
+                            });
+                    });
                 });
 
             if ($requestedMuridId) {
@@ -470,6 +486,7 @@ class AbsensiController extends Controller
 
         $absenData = [
             'murid_id' => $murid->id,
+            'kelas_id' => $murid->kelas_id,
             'guru_id' => $user instanceof Guru ? $user->id : null,
             'tahun_ajaran_id' => $tahunAjaranId,
             'tanggal' => $today,
@@ -481,7 +498,7 @@ class AbsensiController extends Controller
 
         try {
             $absen = Absensi::create($absenData);
-            $absen->load(['murid.kelas']);
+            $absen->load(['murid.kelas', 'kelas']);
 
             // Tentukan dashboard tujuan untuk aplikasi (guru vs walikelas)
             $nextDashboard = 'guru';
@@ -561,7 +578,7 @@ class AbsensiController extends Controller
             ], 401);
         }
 
-        $absensi = Absensi::with(['murid.kelas'])->find($id_absensi);
+        $absensi = Absensi::with(['murid.kelas', 'kelas'])->find($id_absensi);
 
         if (!$absensi) {
             return response()->json([
@@ -630,6 +647,10 @@ class AbsensiController extends Controller
             $absensi->tahun_ajaran_id = $tahunAjaranId;
         }
 
+        if (!$absensi->kelas_id && $absensi->murid->kelas_id) {
+            $absensi->kelas_id = $absensi->murid->kelas_id;
+        }
+
         if ($user instanceof Guru) {
             $absensi->guru_id = $user->id;
         }
@@ -665,7 +686,7 @@ class AbsensiController extends Controller
         return response()->json([
             'status' => true,
             'message' => 'Absensi berhasil diperbarui.',
-            'data' => new AbsensiResource($absensi->load(['murid.kelas'])),
+            'data' => new AbsensiResource($absensi->load(['murid.kelas', 'kelas'])),
         ]);
     }
 
@@ -711,13 +732,14 @@ class AbsensiController extends Controller
             : $request->status;
 
         $absensi = $this->upsertAttendanceForDate($murid->id, $today, [
+            'kelas_id' => $murid->kelas_id,
             'guru_id' => $user instanceof Guru ? $user->id : null,
             'tahun_ajaran_id' => $tahunAjaranId,
             'status' => $finalStatus,
             'jam_datang' => in_array($finalStatus, ['Hadir', 'Terlambat']) ? $now->format('H:i:s') : null,
             'waktu_absen' => $now->format('H:i:s'),
             'keterangan' => $request->keterangan,
-        ])->load(['murid.kelas']);
+        ])->load(['murid.kelas', 'kelas']);
 
         return response()->json([
             'status' => true,
@@ -795,11 +817,12 @@ class AbsensiController extends Controller
                 'jam_datang' => null,
                 // kolom guru_id dikosongkan untuk upload oleh murid
                 'guru_id' => null,
+                'kelas_id' => $murid->kelas_id,
                 'tahun_ajaran_id' => $tahunAjaranId,
                 'bukti' => $path,
                 // Rekam waktu saat bukti diupload agar tampil pada dashboard
                 'waktu_absen' => $now->format('H:i:s'),
-            ], $previousBukti)->load(['murid.kelas']);
+            ], $previousBukti)->load(['murid.kelas', 'kelas']);
 
             // Refresh to make sure the latest attributes are loaded
             $absensi->refresh();
@@ -846,7 +869,7 @@ class AbsensiController extends Controller
      */
     public function getRiwayat(Request $request)
     {
-        $query = Absensi::with(['murid.kelas']);
+        $query = Absensi::with(['murid.kelas', 'kelas']);
 
         if ($errorResponse = $this->scopeAttendanceQueryByActor($query, $request->user(), $request)) {
             return $errorResponse;
@@ -877,7 +900,7 @@ class AbsensiController extends Controller
     public function getDailyAttendance(Request $request)
     {
         $tanggal = $request->input('tanggal', Carbon::today('Asia/Jakarta')->toDateString());
-        $query = Absensi::with(['murid.kelas'])->whereDate('tanggal', $tanggal);
+        $query = Absensi::with(['murid.kelas', 'kelas'])->whereDate('tanggal', $tanggal);
 
         if ($errorResponse = $this->scopeAttendanceQueryByActor($query, $request->user(), $request)) {
             return $errorResponse;
@@ -991,7 +1014,7 @@ class AbsensiController extends Controller
                 ], 404);
             }
 
-            $query = Absensi::with(['murid.kelas'])
+            $query = Absensi::with(['murid.kelas', 'kelas'])
                 ->where('murid_id', $murid->id);
 
             if ($request->filled('tanggal')) {
@@ -1074,7 +1097,7 @@ class AbsensiController extends Controller
         $now = Carbon::now('Asia/Jakarta');
         $today = $now->toDateString();
         $tahunAjaranId = TahunAjaran::getActive()?->id ?? $murid->tahun_ajaran_id;
-        $absensi = Absensi::with(['murid.kelas'])
+        $absensi = Absensi::with(['murid.kelas', 'kelas'])
             ->where('murid_id', $murid->id)
             ->whereDate('tanggal', $today)
             ->when($tahunAjaranId, fn ($q) => $q->where('tahun_ajaran_id', $tahunAjaranId))

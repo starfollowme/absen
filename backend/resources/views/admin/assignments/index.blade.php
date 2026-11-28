@@ -42,6 +42,7 @@
                     <input id="mapel" type="text" name="mapel" class="form-control" placeholder="cth: Matematika">
                 </div>
                 <div class="col-md-1">
+                    <input type="hidden" name="is_active" value="0">
                     <div class="form-check mb-2">
                         <input class="form-check-input" type="checkbox" name="is_active" value="1" id="is_active" checked>
                         <label class="form-check-label fw-medium" for="is_active">Aktif</label>
@@ -51,6 +52,36 @@
                     <button type="submit" class="btn btn-primary">
                         <i class="fas fa-save me-1" aria-hidden="true"></i> Simpan Penugasan
                     </button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <div class="card mb-4">
+        <div class="card-body py-3">
+            <form method="GET" action="{{ route('admin.assignments.index') }}" class="row g-2 align-items-end">
+                <div class="col-md-4">
+                    <label for="filter_tahun" class="form-label small fw-semibold mb-1">Tahun Ajaran</label>
+                    <select id="filter_tahun" name="tahun_ajaran_id" class="form-select form-select-sm" onchange="this.form.submit()">
+                        <option value="">Semua Tahun Ajaran</option>
+                        @foreach($tahunAjaranList ?? [] as $ta)
+                            <option value="{{ $ta->id }}" {{ (string) ($selectedYearId ?? '') === (string) $ta->id ? 'selected' : '' }}>
+                                {{ $ta->nama_tahun }}{{ $ta->is_active ? ' (Aktif)' : '' }}
+                            </option>
+                        @endforeach
+                    </select>
+                </div>
+                <div class="col-md-5">
+                    <label for="search_assignment" class="form-label small fw-semibold mb-1">Cari Guru, Kelas, atau Mapel</label>
+                    <input id="search_assignment" type="text" name="search" class="form-control form-control-sm" value="{{ request('search') }}" placeholder="Nama/NIP guru, kelas, mapel...">
+                </div>
+                <div class="col-md-auto d-flex gap-2">
+                    <button type="submit" class="btn btn-primary btn-sm">
+                        <i class="fas fa-filter me-1" aria-hidden="true"></i> Filter
+                    </button>
+                    @if(request()->filled('search') || request()->has('tahun_ajaran_id'))
+                        <a href="{{ route('admin.assignments.index') }}" class="btn btn-outline-secondary btn-sm">Reset</a>
+                    @endif
                 </div>
             </form>
         </div>
@@ -70,6 +101,7 @@
                             <th>Guru</th>
                             <th>Kelas</th>
                             <th>Mapel</th>
+                            <th>Tahun Ajaran</th>
                             <th>Status</th>
                             <th style="width: 190px;">Aksi</th>
                         </tr>
@@ -83,7 +115,14 @@
                                     <code class="small">{{ $a->guru?->nip ?? '-' }}</code>
                                 </td>
                                 <td><span class="badge bg-light text-dark border">{{ $a->kelas?->nama_kelas ?? '-' }}</span></td>
-                                <td>{{ $a->mapel ?? '-' }}</td>
+                                <td>
+                                    @if(!empty($a->mapel))
+                                        {{ $a->mapel }}
+                                    @else
+                                        <span class="text-muted small">Umum / Semua Mapel</span>
+                                    @endif
+                                </td>
+                                <td class="text-muted small">{{ $a->tahunAjaran?->nama_tahun ?? '-' }}</td>
                                 <td>
                                     @if($a->is_active)
                                         <span class="badge bg-success-subtle text-success-emphasis">ON</span>
@@ -101,7 +140,7 @@
                                                 {{ $a->is_active ? 'Matikan' : 'Aktifkan' }}
                                             </button>
                                         </form>
-                                        <form action="{{ route('admin.assignments.destroy', $a->id) }}" method="POST" class="d-inline" onsubmit="return confirm('Hapus penugasan ini?')">
+                                        <form action="{{ route('admin.assignments.destroy', $a->id) }}" method="POST" class="d-inline" data-confirm="Hapus penugasan mengajar {{ $a->guru?->nama ?? 'guru' }}?" data-confirm-title="Hapus Penugasan?">
                                             @csrf
                                             @method('DELETE')
                                             <button type="submit" class="btn btn-sm btn-outline-danger" aria-label="Hapus penugasan">
@@ -113,7 +152,7 @@
                             </tr>
                         @empty
                             <tr>
-                                <td colspan="6">
+                                <td colspan="7">
                                     <div class="ea-empty-state">
                                         <div class="ea-empty-state-icon">
                                             <i class="fas fa-tasks" aria-hidden="true"></i>
