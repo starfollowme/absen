@@ -50,11 +50,41 @@
                         </tr>
                     </thead>
                     <tbody>
+                        @php
+                            $todayWibDate = $todayDate ?? \Carbon\Carbon::today('Asia/Jakarta')->toDateString();
+                            $todayStats = ['hadir' => 0, 'terlambat' => 0, 'sakit' => 0, 'izin' => 0, 'alpha' => 0, 'belum_absen' => 0];
+                            $todayAttendanceByMurid = [];
+
+                            foreach ($students as $student) {
+                                $attendance = $student->relationLoaded('absensi')
+                                    ? $student->absensi->first(function ($record) use ($todayWibDate) {
+                                        $recordDate = $record->tanggal instanceof \Carbon\CarbonInterface
+                                            ? $record->tanggal->toDateString()
+                                            : substr((string) $record->tanggal, 0, 10);
+
+                                        return $recordDate === $todayWibDate;
+                                    })
+                                    : $student->absensi()->whereDate('tanggal', $todayWibDate)->first();
+
+                                $todayAttendanceByMurid[$student->id] = $attendance;
+
+                                if ($attendance) {
+                                    match($attendance->status) {
+                                        'Hadir' => $todayStats['hadir']++,
+                                        'Terlambat' => $todayStats['terlambat']++,
+                                        'Sakit' => $todayStats['sakit']++,
+                                        'Izin' => $todayStats['izin']++,
+                                        'Alpha' => $todayStats['alpha']++,
+                                        default => null,
+                                    };
+                                } else {
+                                    $todayStats['belum_absen']++;
+                                }
+                            }
+                        @endphp
                         @forelse($students as $murid)
                             @php
-                                $todayAttendance = $murid->absensi()
-                                    ->whereDate('tanggal', \Carbon\Carbon::today())
-                                    ->first();
+                                $todayAttendance = $todayAttendanceByMurid[$murid->id] ?? null;
                             @endphp
                             <tr>
                                 <td>{{ ($students->currentPage() - 1) * $students->perPage() + $loop->iteration }}</td>
@@ -71,10 +101,11 @@
                                                 'Alpha' => 'bg-danger-subtle text-danger-emphasis',
                                                 default => 'bg-secondary-subtle text-secondary-emphasis',
                                             };
+                                            $waktu = \App\Models\Absensi::formatWibTime($todayAttendance->waktu_absen ?: $todayAttendance->jam_datang, 'H:i');
                                         @endphp
                                         <span class="badge {{ $statusClass }}">{{ $todayAttendance->status }}</span>
-                                        @if($todayAttendance->waktu_absen)
-                                            <small class="text-muted ms-1 ea-tabular">{{ \Carbon\Carbon::parse($todayAttendance->waktu_absen)->format('H:i') }}</small>
+                                        @if($waktu)
+                                            <small class="text-muted ms-1 ea-tabular">{{ $waktu }}</small>
                                         @endif
                                     @else
                                         <span class="badge bg-secondary-subtle text-secondary-emphasis">Belum Absen</span>
@@ -110,25 +141,6 @@
             </div>
         @endif
     </div>
-
-    @php
-        $todayStats = ['hadir' => 0, 'terlambat' => 0, 'sakit' => 0, 'izin' => 0, 'alpha' => 0, 'belum_absen' => 0];
-        foreach ($students as $murid) {
-            $attendance = $murid->absensi()->whereDate('tanggal', \Carbon\Carbon::today())->first();
-            if ($attendance) {
-                match($attendance->status) {
-                    'Hadir' => $todayStats['hadir']++,
-                    'Terlambat' => $todayStats['terlambat']++,
-                    'Sakit' => $todayStats['sakit']++,
-                    'Izin' => $todayStats['izin']++,
-                    'Alpha' => $todayStats['alpha']++,
-                    default => null,
-                };
-            } else {
-                $todayStats['belum_absen']++;
-            }
-        }
-    @endphp
 
     <div class="card">
         <div class="card-header">

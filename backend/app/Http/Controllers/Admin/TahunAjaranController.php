@@ -22,6 +22,19 @@ class TahunAjaranController extends Controller
     }
 
     /**
+     * Format rollover warning strings into a concise flash message for admin alerts.
+     *
+     * @param  array<int, string>  $warnings
+     */
+    private function formatRolloverWarnings(array $warnings): string
+    {
+        $uniqueWarnings = array_values(array_unique(array_filter($warnings)));
+        $count = count($warnings);
+
+        return "Perhatian ({$count} siswa tetap dihibernasi): " . implode(' | ', $uniqueWarnings);
+    }
+
+    /**
      * Menampilkan daftar tahun ajaran.
      */
     public function index(Request $request)
@@ -95,6 +108,7 @@ class TahunAjaranController extends Controller
 
             $tahunAjaran->save();
 
+            $activationResult = null;
             // Jika auto activate, migrasi data dari tahun sebelumnya
             if ($request->boolean('auto_activate')) {
                 $migrationOptions = [
@@ -102,13 +116,19 @@ class TahunAjaranController extends Controller
                     'migrate_students' => $request->boolean('migrate_students')
                 ];
 
-                $this->hibernationService->reactivateForNewAcademicYear($tahunAjaran->id, $migrationOptions);
+                $activationResult = $this->hibernationService->reactivateForNewAcademicYear($tahunAjaran->id, $migrationOptions);
             }
 
             DB::commit();
 
-            return redirect()->route('admin.tahun-ajaran.index')
-                           ->with('success', 'Tahun ajaran berhasil dibuat.');
+            $redirect = redirect()->route('admin.tahun-ajaran.index')
+                                  ->with('success', 'Tahun ajaran berhasil dibuat.');
+
+            if (! empty($activationResult['data']['warnings'])) {
+                $redirect->with('warning', $this->formatRolloverWarnings($activationResult['data']['warnings']));
+            }
+
+            return $redirect;
 
         } catch (Exception $e) {
             DB::rollback();
@@ -254,8 +274,14 @@ class TahunAjaranController extends Controller
 
             DB::commit();
 
-            return redirect()->back()
-                           ->with('success', $result['message']);
+            $redirect = redirect()->back()
+                                  ->with('success', $result['message']);
+
+            if (! empty($result['data']['warnings'])) {
+                $redirect->with('warning', $this->formatRolloverWarnings($result['data']['warnings']));
+            }
+
+            return $redirect;
 
         } catch (Exception $e) {
             DB::rollback();

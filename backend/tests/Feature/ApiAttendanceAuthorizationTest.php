@@ -14,6 +14,7 @@ use Carbon\Carbon;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\DB;
 use Laravel\Sanctum\Sanctum;
 use Tests\TestCase;
 
@@ -260,7 +261,8 @@ class ApiAttendanceAuthorizationTest extends TestCase
         ]);
 
         $manualResponse->assertStatus(201)
-            ->assertJson(['status' => true]);
+            ->assertJson(['status' => true])
+            ->assertJsonPath('data.waktu', '06:15:00');
 
         $this->assertDatabaseHas('absensi', [
             'murid_id' => $murid1->id,
@@ -274,6 +276,33 @@ class ApiAttendanceAuthorizationTest extends TestCase
 
         $absensiId = $manualResponse->json('data.absensi_id');
         $this->assertNotNull($absensiId);
+
+        $this->getJson('/api/absensi/detail/'.$absensiId)
+            ->assertOk()
+            ->assertJsonPath('data.waktu', '06:15:00');
+
+        $this->getJson('/api/walikelas/attendance/daily')
+            ->assertOk()
+            ->assertJsonFragment([
+                'murid_id' => $murid1->id,
+                'waktu_absen' => '06:15:00',
+            ]);
+
+        $this->getJson('/api/walikelas/attendance/history')
+            ->assertOk()
+            ->assertJsonFragment([
+                'murid_id' => $murid1->id,
+                'waktu_absen' => '06:15:00',
+            ]);
+
+        Sanctum::actingAs($murid1);
+        $this->getJson('/api/murid/today-status')
+            ->assertOk()
+            ->assertJsonPath('data.waktu', '06:15:00');
+
+        $this->getJson('/api/murid/riwayat')
+            ->assertOk()
+            ->assertJsonPath('data.data.0.waktu', '06:15:00');
 
         // 2. Guru mapel assigned to the same class updates the attendance.
         Carbon::setTestNow(Carbon::create(2026, 11, 28, 7, 5, 0, 'Asia/Jakarta'));
@@ -332,7 +361,8 @@ class ApiAttendanceAuthorizationTest extends TestCase
             ->assertJson([
                 'success' => true,
                 'today_status' => 'sakit',
-            ]);
+            ])
+            ->assertJsonPath('data.waktu', '08:20:30');
 
         $buktiPath = $response->json('data.bukti');
         $this->assertNotEmpty($buktiPath);
@@ -533,5 +563,238 @@ class ApiAttendanceAuthorizationTest extends TestCase
             'keterangan' => 'Alumni',
         ], ['Accept' => 'application/json'])->assertStatus(403)
             ->assertJson(['success' => false]);
+    }
+
+    public function test_absensi_manual_and_upload_bukti_use_wib_midnight_date_and_update_same_day_cleanly(): void
+    {
+        // 2026-11-28 17:05:00 UTC === 2026-11-29 00:05:00 Asia/Jakarta
+        Carbon::setTestNow(Carbon::create(2026, 11, 28, 17, 5, 0, 'UTC'));
+        [$tahunAjaran, $kelasA] = $this->createAcademicSetup();
+
+        $murid1 = $this->createMurid($kelasA, $tahunAjaran->id, ['nis' => '20266001']);
+        $murid2 = $this->createMurid($kelasA, $tahunAjaran->id, ['nis' => '20266002']);
+
+        $waliGuru = $this->createGuru('6001', ['is_wali_kelas' => true]);
+        WaliKelasAssignment::create([
+            'guru_id' => $waliGuru->id,
+            'kelas_id' => $kelasA->id,
+            'tahun_ajaran_id' => $tahunAjaran->id,
+            'is_active' => true,
+            'is_hibernated' => false,
+        ]);
+
+        // 1. absensiManual at 00:05 WIB stores 2026-11-29 and updates cleanly on same-day re-submit.
+        Sanctum::actingAs($waliGuru);
+        $this->postJson('/api/absensi/manual', [
+            'murid_id' => $murid1->id,
+            'status' => 'Hadir',
+            'keterangan' => 'Check-in dini hari WIB',
+        ])->assertStatus(201)
+            ->assertJsonPath('data.tanggal', '2026-11-29')
+            ->assertJsonPath('data.waktu', '00:05:00');
+
+        Carbon::setTestNow(Carbon::create(2026, 11, 29, 7, 10, 0, 'Asia/Jakarta'));
+        $this->postJson('/api/absensi/manual', [
+            'murid_id' => $murid1->id,
+            'status' => 'Izin',
+            'keterangan' => 'Pulang izin pagi',
+        ])->assertStatus(201)
+            ->assertJsonPath('data.status', 'izin')
+            ->assertJsonPath('data.waktu', '07:10:00');
+
+        $this->assertSame(1, Absensi::where('murid_id', $murid1->id)->whereDate('tanggal', '2026-11-29')->count());
+        $this->assertDatabaseHas('absensi', [
+            'murid_id' => $murid1->id,
+            'tanggal' => '2026-11-29',
+            'status' => 'Izin',
+            'jam_datang' => null,
+            'waktu_absen' => '07:10:00',
+        ]);
+
+        // 2. uploadBukti at 00:05 WIB stores 2026-11-29 and replaces same-day bukti cleanly.
+        Carbon::setTestNow(Carbon::create(2026, 11, 28, 17, 5, 0, 'UTC'));
+        Sanctum::actingAs($murid2);
+
+        $firstUpload = $this->post('/api/murid/absensi/upload-bukti', [
+            'jenis' => 'Izin',
+            'foto' => UploadedFile::fake()->image('izin_pertama.jpg', 200, 200),
+            'keterangan' => 'Izin awal',
+        ], ['Accept' => 'application/json']);
+
+        $firstUpload->assertStatus(201)
+            ->assertJsonPath('data.tanggal', '2026-11-29')
+            ->assertJsonPath('data.waktu', '00:05:00');
+
+        $firstPath = $firstUpload->json('data.bukti');
+        $this->assertNotEmpty($firstPath);
+        $this->createdUploadFiles[] = $firstPath;
+        $this->assertTrue(is_file(public_path($firstPath)));
+
+        Carbon::setTestNow(Carbon::create(2026, 11, 29, 6, 45, 0, 'Asia/Jakarta'));
+        $secondUpload = $this->post('/api/murid/absensi/upload-bukti', [
+            'jenis' => 'Sakit',
+            'foto' => UploadedFile::fake()->image('sakit_revisi.jpg', 200, 200),
+            'keterangan' => 'Revisi surat sakit',
+        ], ['Accept' => 'application/json']);
+
+        $secondUpload->assertStatus(201)
+            ->assertJsonPath('today_status', 'sakit')
+            ->assertJsonPath('data.waktu', '06:45:00');
+
+        $secondPath = $secondUpload->json('data.bukti');
+        $this->assertNotEmpty($secondPath);
+        $this->assertNotSame($firstPath, $secondPath);
+        $this->createdUploadFiles[] = $secondPath;
+
+        $this->assertTrue(is_file(public_path($secondPath)));
+        $this->assertFalse(is_file(public_path($firstPath)));
+        $this->assertSame(1, Absensi::where('murid_id', $murid2->id)->whereDate('tanggal', '2026-11-29')->count());
+    }
+
+    public function test_absensi_manual_and_upload_bukti_recover_from_unique_constraint_race_condition(): void
+    {
+        Carbon::setTestNow(Carbon::create(2026, 11, 29, 6, 15, 0, 'Asia/Jakarta'));
+        [$tahunAjaran, $kelasA] = $this->createAcademicSetup();
+
+        $murid1 = $this->createMurid($kelasA, $tahunAjaran->id, ['nis' => '20267001']);
+        $murid2 = $this->createMurid($kelasA, $tahunAjaran->id, ['nis' => '20267002']);
+
+        $waliGuru = $this->createGuru('7001', ['is_wali_kelas' => true]);
+        WaliKelasAssignment::create([
+            'guru_id' => $waliGuru->id,
+            'kelas_id' => $kelasA->id,
+            'tahun_ajaran_id' => $tahunAjaran->id,
+            'is_active' => true,
+            'is_hibernated' => false,
+        ]);
+
+        // Simulate concurrent writer inserting the (murid_id, tanggal) row right before INSERT runs.
+        $manualRaceInjected = false;
+        Absensi::creating(function (Absensi $model) use (&$manualRaceInjected, $murid1, $tahunAjaran): void {
+            if ($manualRaceInjected || $model->murid_id !== $murid1->id) {
+                return;
+            }
+            $manualRaceInjected = true;
+            DB::table('absensi')->insert([
+                'murid_id' => $murid1->id,
+                'guru_id' => null,
+                'tahun_ajaran_id' => $tahunAjaran->id,
+                'tanggal' => '2026-11-29',
+                'jam_datang' => null,
+                'waktu_absen' => '06:00:00',
+                'status' => 'Alpha',
+                'keterangan' => 'Concurrent insert',
+                'created_at' => now(),
+                'updated_at' => now(),
+            ]);
+        });
+
+        Sanctum::actingAs($waliGuru);
+        $this->postJson('/api/absensi/manual', [
+            'murid_id' => $murid1->id,
+            'status' => 'Hadir',
+            'keterangan' => 'Menang setelah race',
+        ])->assertStatus(201)
+            ->assertJsonPath('status', true)
+            ->assertJsonPath('data.status', 'hadir')
+            ->assertJsonPath('data.waktu', '06:15:00');
+
+        $this->assertTrue($manualRaceInjected);
+        $this->assertDatabaseHas('absensi', [
+            'murid_id' => $murid1->id,
+            'guru_id' => $waliGuru->id,
+            'tanggal' => '2026-11-29',
+            'status' => 'Hadir',
+            'keterangan' => 'Menang setelah race',
+        ]);
+
+        // Same concurrent race test for uploadBukti.
+        $uploadRaceInjected = false;
+        Absensi::creating(function (Absensi $model) use (&$uploadRaceInjected, $murid2, $tahunAjaran): void {
+            if ($uploadRaceInjected || $model->murid_id !== $murid2->id) {
+                return;
+            }
+            $uploadRaceInjected = true;
+            DB::table('absensi')->insert([
+                'murid_id' => $murid2->id,
+                'guru_id' => null,
+                'tahun_ajaran_id' => $tahunAjaran->id,
+                'tanggal' => '2026-11-29',
+                'jam_datang' => '06:10:00',
+                'waktu_absen' => '06:10:00',
+                'status' => 'Hadir',
+                'keterangan' => 'Concurrent insert upload',
+                'created_at' => now(),
+                'updated_at' => now(),
+            ]);
+        });
+
+        Sanctum::actingAs($murid2);
+        $uploadResponse = $this->post('/api/murid/absensi/upload-bukti', [
+            'jenis' => 'Sakit',
+            'foto' => UploadedFile::fake()->image('race_bukti.jpg', 200, 200),
+            'keterangan' => 'Upload setelah race',
+        ], ['Accept' => 'application/json']);
+
+        $uploadResponse->assertStatus(201)
+            ->assertJsonPath('success', true)
+            ->assertJsonPath('today_status', 'sakit')
+            ->assertJsonPath('data.waktu', '06:15:00');
+
+        $buktiPath = $uploadResponse->json('data.bukti');
+        $this->assertNotEmpty($buktiPath);
+        $this->createdUploadFiles[] = $buktiPath;
+        $this->assertTrue($uploadRaceInjected);
+        $this->assertTrue(is_file(public_path($buktiPath)));
+    }
+
+    public function test_upload_bukti_cleans_up_moved_file_when_database_save_fails(): void
+    {
+        Carbon::setTestNow(Carbon::create(2026, 11, 29, 7, 0, 0, 'Asia/Jakarta'));
+        [$tahunAjaran, $kelasA] = $this->createAcademicSetup();
+        $murid = $this->createMurid($kelasA, $tahunAjaran->id, ['nis' => '20268001']);
+
+        $uploadDir = public_path('upload/bukti');
+        $beforeFiles = is_dir($uploadDir) ? glob($uploadDir.DIRECTORY_SEPARATOR.'*') ?: [] : [];
+
+        // First upload succeeds and stays on disk.
+        Sanctum::actingAs($murid);
+        $initialResponse = $this->post('/api/murid/absensi/upload-bukti', [
+            'jenis' => 'Izin',
+            'foto' => UploadedFile::fake()->image('valid_initial.jpg', 200, 200),
+            'keterangan' => 'Upload awal valid',
+        ], ['Accept' => 'application/json'])->assertStatus(201);
+
+        $initialPath = $initialResponse->json('data.bukti');
+        $this->assertNotEmpty($initialPath);
+        $this->createdUploadFiles[] = $initialPath;
+        $this->assertTrue(is_file(public_path($initialPath)));
+
+        // Second upload fails during DB save; newly moved file must be unlinked and old file kept.
+        $failOnce = false;
+        Absensi::saving(function (Absensi $model) use (&$failOnce, $murid): void {
+            if ($failOnce || $model->murid_id !== $murid->id) {
+                return;
+            }
+            $failOnce = true;
+            throw new \RuntimeException('Simulated DB failure after file move');
+        });
+
+        $failedResponse = $this->post('/api/murid/absensi/upload-bukti', [
+            'jenis' => 'Sakit',
+            'foto' => UploadedFile::fake()->image('should_be_deleted.jpg', 200, 200),
+            'keterangan' => 'Upload gagal simpan',
+        ], ['Accept' => 'application/json']);
+
+        $failedResponse->assertStatus(500)
+            ->assertJson(['success' => false]);
+
+        $this->assertTrue($failOnce);
+        $this->assertTrue(is_file(public_path($initialPath)));
+
+        $afterFiles = is_dir($uploadDir) ? glob($uploadDir.DIRECTORY_SEPARATOR.'*') ?: [] : [];
+        $newFiles = array_values(array_diff($afterFiles, $beforeFiles));
+        $this->assertSame([realpath(public_path($initialPath))], array_map('realpath', $newFiles));
+        $this->assertCount(1, $newFiles);
     }
 }

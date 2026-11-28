@@ -188,9 +188,9 @@ class WaliKelasController extends Controller
                 ], 403);
             }
 
-            $tanggal = $request->get('tanggal', Carbon::today()->format('Y-m-d'));
-            $requestedDate = Carbon::parse($tanggal);
-            $today = Carbon::today();
+            $today = Carbon::today('Asia/Jakarta');
+            $tanggal = $request->get('tanggal', $today->format('Y-m-d'));
+            $requestedDate = Carbon::parse($tanggal, 'Asia/Jakarta')->startOfDay();
             
             // Get all students in class
             $students = $kelas->murid()->get();
@@ -215,7 +215,7 @@ class WaliKelasController extends Controller
                     if ($requestedDate->isBefore($today)) {
                         // Past date with no record - consider as alpha (absent without permission)
                         $status = 'alpha';
-                    } elseif ($requestedDate->isToday()) {
+                    } elseif ($requestedDate->isSameDay($today)) {
                         // Today with no record yet - check if it's past typical school hours
                         $currentHour = Carbon::now('Asia/Jakarta')->hour;
                         if ($currentHour >= 10) { // After 10 AM, consider as alpha if no attendance
@@ -234,17 +234,15 @@ class WaliKelasController extends Controller
                     'nama' => $murid->nama,
                     'nis' => $murid->nis,
                     'status' => $status,
-                    'waktu_absen' => $attendance ? (
-                        $attendance->waktu_absen ? 
-                            Carbon::parse($attendance->waktu_absen)->setTimezone('Asia/Jakarta')->format('H:i:s') : 
-                            ($attendance->jam_datang ? Carbon::parse($attendance->jam_datang)->setTimezone('Asia/Jakarta')->format('H:i:s') : null)
-                    ) : null,
+                    'waktu_absen' => $attendance
+                        ? Absensi::formatWibTime($attendance->waktu_absen ?: $attendance->jam_datang, 'H:i:s')
+                        : null,
                     'keterangan' => $attendance ? $attendance->keterangan : null,
                     'foto_bukti' => $this->getBuktiImageUrl($attendance ? $attendance->bukti : null),
                     'tanggal_absen' => $attendance ? $attendance->tanggal : null,
-                    'is_today' => $requestedDate->isToday(),
-                    'is_future' => $requestedDate->isFuture(),
-                    'is_past' => $requestedDate->isPast()
+                    'is_today' => $requestedDate->isSameDay($today),
+                    'is_future' => $requestedDate->isAfter($today),
+                    'is_past' => $requestedDate->isBefore($today)
                 ];
             });
 
@@ -276,9 +274,9 @@ class WaliKelasController extends Controller
                 'data' => $attendanceData,
                 'stats' => $stats,
                 'tanggal' => $tanggal,
-                'is_today' => $requestedDate->isToday(),
-                'is_future' => $requestedDate->isFuture(),
-                'is_past' => $requestedDate->isPast(),
+                'is_today' => $requestedDate->isSameDay($today),
+                'is_future' => $requestedDate->isAfter($today),
+                'is_past' => $requestedDate->isBefore($today),
                 'date_info' => [
                     'requested_date' => $requestedDate->format('Y-m-d'),
                     'today_date' => $today->format('Y-m-d'),
@@ -391,9 +389,10 @@ class WaliKelasController extends Controller
                 ], 403);
             }
 
+            $now = Carbon::now('Asia/Jakarta');
             $perPage = $request->get('per_page', 20);
-            $bulan = $request->get('bulan', Carbon::now()->month);
-            $tahun = $request->get('tahun', Carbon::now()->year);
+            $bulan = $request->get('bulan', $now->month);
+            $tahun = $request->get('tahun', $now->year);
             $muridId = $request->get('murid_id');
             $status = $request->get('status');
             
@@ -424,9 +423,7 @@ class WaliKelasController extends Controller
                     'murid_nis' => $absensi->murid->nis,
                     'tanggal' => $absensi->tanggal,
                     'status' => $absensi->status,
-                    'waktu_absen' => $absensi->waktu_absen ? 
-                        Carbon::parse($absensi->waktu_absen)->setTimezone('Asia/Jakarta')->format('H:i:s') : 
-                        ($absensi->jam_datang ? Carbon::parse($absensi->jam_datang)->setTimezone('Asia/Jakarta')->format('H:i:s') : null),
+                    'waktu_absen' => Absensi::formatWibTime($absensi->waktu_absen ?: $absensi->jam_datang, 'H:i:s'),
                     'keterangan' => $absensi->keterangan,
                     'foto_bukti' => $this->getBuktiImageUrl($absensi->bukti)
                 ];
@@ -470,8 +467,9 @@ class WaliKelasController extends Controller
                 ], 403);
             }
 
-            $bulan = $request->get('bulan', Carbon::now()->month);
-            $tahun = $request->get('tahun', Carbon::now()->year);
+            $now = Carbon::now('Asia/Jakarta');
+            $bulan = $request->get('bulan', $now->month);
+            $tahun = $request->get('tahun', $now->year);
             
             $attendanceRecords = Absensi::whereIn('murid_id', $kelas->murid()->pluck('id'))
                 ->whereMonth('tanggal', $bulan)

@@ -121,7 +121,7 @@
                             <tr>
                                 <td>{{ ($attendanceHistory->currentPage() - 1) * $attendanceHistory->perPage() + $loop->iteration }}</td>
                                 <td class="ea-tabular">
-                                    {{ \Carbon\Carbon::parse($item->tanggal ?? $item->created_at)->setTimezone('Asia/Jakarta')->isoFormat('ddd, D MMM Y') }}
+                                    {{ $item->tanggal ? \Carbon\Carbon::parse($item->tanggal, 'Asia/Jakarta')->isoFormat('ddd, D MMM Y') : \Carbon\Carbon::parse($item->created_at)->setTimezone('Asia/Jakarta')->isoFormat('ddd, D MMM Y') }}
                                 </td>
                                 <td>{{ $item->kelas?->nama_kelas ?? '-' }}</td>
                                 <td>
@@ -137,8 +137,8 @@
                                     <span class="badge {{ $badgeClass }}">{{ ucfirst($item->status) }}</span>
                                 </td>
                                 <td class="ea-tabular text-muted">
-                                    @php $waktu = $item->waktu_absen ?? $item->jam_datang; @endphp
-                                    {{ $waktu ? \Carbon\Carbon::parse($waktu)->setTimezone('Asia/Jakarta')->format('H:i') . ' WIB' : '-' }}
+                                    @php $waktu = \App\Models\Absensi::formatWibTime($item->waktu_absen ?: $item->jam_datang, 'H:i'); @endphp
+                                    {{ $waktu ? $waktu . ' WIB' : '-' }}
                                 </td>
                                 <td class="text-muted">{{ $item->keterangan ?: '-' }}</td>
                             </tr>

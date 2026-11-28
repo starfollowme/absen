@@ -1,9 +1,10 @@
 <?php
+
 namespace App\Http\Resources;
 
+use App\Models\Absensi;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
-use Illuminate\Support\Facades\Storage;
 
 class AbsensiResource extends JsonResource
 {
@@ -17,9 +18,7 @@ class AbsensiResource extends JsonResource
             'nis' => $this->murid->nis,
             'nama' => $this->murid->nama,
             'kelas' => $this->murid->kelas->nama_kelas,
-            'waktu' => $this->waktu_absen ? 
-                \Carbon\Carbon::parse($this->waktu_absen)->setTimezone('Asia/Jakarta')->format('H:i:s') : 
-                ($this->jam_datang ? \Carbon\Carbon::parse($this->jam_datang)->setTimezone('Asia/Jakarta')->format('H:i:s') : null),
+            'waktu' => Absensi::formatWibTime($this->waktu_absen ?: $this->jam_datang, 'H:i:s'),
             'tanggal' => $this->tanggal,
             'status' => strtolower($this->status),
             'keterangan' => $this->keterangan,

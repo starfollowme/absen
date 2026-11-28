@@ -34,6 +34,24 @@ class Absensi extends Model
     }
 
     /**
+     * Format stored WIB time strings (or ISO/DateTime values) into Asia/Jakarta without double +7h shift.
+     */
+    public static function formatWibTime(mixed $rawTime, string $format = 'H:i:s'): ?string
+    {
+        if ($rawTime === null || $rawTime === '') {
+            return null;
+        }
+
+        if ($rawTime instanceof \DateTimeInterface) {
+            return Carbon::instance($rawTime)->setTimezone('Asia/Jakarta')->format($format);
+        }
+
+        return Carbon::parse((string) $rawTime, 'Asia/Jakarta')
+            ->setTimezone('Asia/Jakarta')
+            ->format($format);
+    }
+
+    /**
      * Relasi ke Murid
      */
     public function murid(): BelongsTo

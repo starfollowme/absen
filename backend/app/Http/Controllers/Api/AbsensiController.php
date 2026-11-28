@@ -17,6 +17,7 @@ use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Str;
 use App\Http\Resources\AbsensiResource;
 use App\Http\Resources\AbsensiByKelasResource;
 
@@ -86,6 +87,50 @@ class AbsensiController extends Controller
                 'tahun_ajaran_id' => ['Tahun ajaran aktif tidak ditemukan.'],
             ],
         ], 422);
+    }
+
+    /**
+     * Upsert daily attendance for (murid_id, tanggal) and retry once on unique-key race conditions.
+     */
+    protected function upsertAttendanceForDate(
+        int $muridId,
+        string $tanggal,
+        array $attributes,
+        ?string &$previousBukti = null
+    ): Absensi {
+        $existing = Absensi::where('murid_id', $muridId)
+            ->whereDate('tanggal', $tanggal)
+            ->first();
+
+        if ($existing) {
+            $previousBukti = $existing->bukti;
+            $existing->fill($attributes);
+            $existing->save();
+
+            return $existing;
+        }
+
+        try {
+            return Absensi::create(array_merge([
+                'murid_id' => $muridId,
+                'tanggal' => $tanggal,
+            ], $attributes));
+        } catch (UniqueConstraintViolationException $e) {
+            $existing = Absensi::where('murid_id', $muridId)
+                ->whereDate('tanggal', $tanggal)
+                ->lockForUpdate()
+                ->first();
+
+            if (! $existing) {
+                throw $e;
+            }
+
+            $previousBukti = $existing->bukti;
+            $existing->fill($attributes);
+            $existing->save();
+
+            return $existing;
+        }
     }
 
     /**
@@ -206,9 +251,10 @@ class AbsensiController extends Controller
             return $this->missingAcademicYearResponse();
         }
 
-        $today = Carbon::today('Asia/Jakarta');
+        $now = Carbon::now('Asia/Jakarta');
+        $today = $now->toDateString();
         $existingAbsensi = Absensi::where('murid_id', $murid->id)
-            ->whereDate('tanggal', $today->toDateString())
+            ->whereDate('tanggal', $today)
             ->first();
 
         if ($existingAbsensi) {
@@ -225,17 +271,16 @@ class AbsensiController extends Controller
             ], 409);
         }
 
-        $jam_datang = Carbon::now('Asia/Jakarta');
         // Gunakan ambang keterlambatan terpadu (06:30)
-        $status = Absensi::statusFromCheckInTime($jam_datang);
+        $status = Absensi::statusFromCheckInTime($now);
 
         $absenData = [
             'murid_id' => $murid->id,
             'guru_id' => $user instanceof Guru ? $user->id : null,
             'tahun_ajaran_id' => $tahunAjaranId,
-            'tanggal' => $today->toDateString(),
-            'jam_datang' => $jam_datang->format('H:i:s'),
-            'waktu_absen' => $jam_datang->format('H:i:s'),
+            'tanggal' => $today,
+            'jam_datang' => $now->format('H:i:s'),
+            'waktu_absen' => $now->format('H:i:s'),
             'status' => $status,
             'keterangan' => 'Absen melalui pemindaian QR',
         ];
@@ -287,7 +332,7 @@ class AbsensiController extends Controller
             ], 201);
         } catch (UniqueConstraintViolationException $e) {
             $existing = Absensi::where('murid_id', $murid->id)
-                ->whereDate('tanggal', $today->toDateString())
+                ->whereDate('tanggal', $today)
                 ->first();
 
             return response()->json([
@@ -430,28 +475,22 @@ class AbsensiController extends Controller
             return $this->missingAcademicYearResponse();
         }
 
-        $today = Carbon::today('Asia/Jakarta');
         $now = Carbon::now('Asia/Jakarta');
+        $today = $now->toDateString();
 
         // Terapkan aturan terlambat 06:30 jika status yang dikirim "Hadir"
         $finalStatus = $request->status === 'Hadir'
             ? Absensi::statusFromCheckInTime($now)
             : $request->status;
 
-        $absensi = Absensi::updateOrCreate(
-            [
-                'murid_id' => $murid->id,
-                'tanggal' => $today->toDateString(),
-            ],
-            [
-                'guru_id' => $user instanceof Guru ? $user->id : null,
-                'tahun_ajaran_id' => $tahunAjaranId,
-                'status' => $finalStatus,
-                'jam_datang' => in_array($finalStatus, ['Hadir', 'Terlambat']) ? $now->format('H:i:s') : null,
-                'waktu_absen' => $now->format('H:i:s'),
-                'keterangan' => $request->keterangan,
-            ]
-        )->load(['murid.kelas']);
+        $absensi = $this->upsertAttendanceForDate($murid->id, $today, [
+            'guru_id' => $user instanceof Guru ? $user->id : null,
+            'tahun_ajaran_id' => $tahunAjaranId,
+            'status' => $finalStatus,
+            'jam_datang' => in_array($finalStatus, ['Hadir', 'Terlambat']) ? $now->format('H:i:s') : null,
+            'waktu_absen' => $now->format('H:i:s'),
+            'keterangan' => $request->keterangan,
+        ])->load(['murid.kelas']);
 
         return response()->json([
             'status' => true,
@@ -465,6 +504,8 @@ class AbsensiController extends Controller
      */
     public function uploadBukti(Request $request)
     {
+        $movedFilePath = null;
+
         try {
             $request->validate([
                 'jenis' => 'required|in:Izin,Sakit,izin,sakit',
@@ -499,9 +540,12 @@ class AbsensiController extends Controller
                 return $this->missingAcademicYearResponse();
             }
 
+            $now = Carbon::now('Asia/Jakarta');
+            $today = $now->toDateString();
+
             // Generate a unique filename
             $file = $request->file('foto');
-            $filename = uniqid() . '.' . $file->getClientOriginalExtension();
+            $filename = Str::uuid() . '.' . $file->getClientOriginalExtension();
 
             // Ensure the upload directory exists
             $uploadDir = public_path('upload/bukti');
@@ -511,33 +555,35 @@ class AbsensiController extends Controller
 
             // Move the file to public/upload/bukti
             $file->move($uploadDir, $filename);
+            $movedFilePath = $uploadDir . DIRECTORY_SEPARATOR . $filename;
 
             // The path to be stored in the database
             $path = 'upload/bukti/' . $filename;
+            $previousBukti = null;
 
-            $today = Carbon::today('Asia/Jakarta');
-            $now = Carbon::now('Asia/Jakarta');
             // Simpan/ubah absensi hari ini menjadi Izin/Sakit dan simpan bukti
-            $absensi = Absensi::updateOrCreate(
-                [
-                    'murid_id' => $murid->id,
-                    'tanggal' => $today->toDateString(),
-                ],
-                [
-                    'status' => ucfirst(strtolower($request->jenis)), // Convert to proper case: Izin, Sakit
-                    'keterangan' => $request->keterangan,
-                    'jam_datang' => null,
-                    // kolom guru_id dikosongkan untuk upload oleh murid
-                    'guru_id' => null,
-                    'tahun_ajaran_id' => $tahunAjaranId,
-                    'bukti' => $path,
-                    // Rekam waktu saat bukti diupload agar tampil pada dashboard
-                    'waktu_absen' => $now->format('H:i:s'),
-                ]
-            )->load(['murid.kelas']);
+            $absensi = $this->upsertAttendanceForDate($murid->id, $today, [
+                'status' => ucfirst(strtolower($request->jenis)), // Convert to proper case: Izin, Sakit
+                'keterangan' => $request->keterangan,
+                'jam_datang' => null,
+                // kolom guru_id dikosongkan untuk upload oleh murid
+                'guru_id' => null,
+                'tahun_ajaran_id' => $tahunAjaranId,
+                'bukti' => $path,
+                // Rekam waktu saat bukti diupload agar tampil pada dashboard
+                'waktu_absen' => $now->format('H:i:s'),
+            ], $previousBukti)->load(['murid.kelas']);
 
             // Refresh to make sure the latest attributes are loaded
             $absensi->refresh();
+
+            // Remove previously stored file once DB update succeeds with a different path.
+            if ($previousBukti && $previousBukti !== $absensi->bukti) {
+                $previousFilePath = public_path(ltrim($previousBukti, '/'));
+                if (is_file($previousFilePath)) {
+                    @unlink($previousFilePath);
+                }
+            }
 
             return response()->json([
                 'success' => true,
@@ -552,7 +598,11 @@ class AbsensiController extends Controller
                 'message' => 'Validasi gagal',
                 'errors' => $e->errors(),
             ], 422);
-        } catch (\Exception $e) {
+        } catch (\Throwable $e) {
+            if ($movedFilePath !== null && is_file($movedFilePath)) {
+                @unlink($movedFilePath);
+            }
+
             // Log the exception for debugging
             \Log::error('Error uploading file: ' . $e->getMessage());
 
@@ -633,11 +683,7 @@ class AbsensiController extends Controller
             $riwayat = $query->orderByDesc('tanggal')->paginate($perPage);
             // Tambahkan field 'waktu' terformat (HH:mm:ss) ke setiap item tanpa mengubah struktur lainnya
             $riwayat->getCollection()->transform(function ($item) {
-                $time = $item->waktu_absen
-                    ? Carbon::parse($item->waktu_absen)->setTimezone('Asia/Jakarta')->format('H:i:s')
-                    : ($item->jam_datang
-                        ? Carbon::parse($item->jam_datang)->setTimezone('Asia/Jakarta')->format('H:i:s')
-                        : null);
+                $time = Absensi::formatWibTime($item->waktu_absen ?: $item->jam_datang, 'H:i:s');
                 // setAttribute agar ikut terserialisasi ke JSON
                 $item->setAttribute('waktu', $time);
                 // Sertakan URL bukti jika ada (memudahkan klien menampilkan gambar)
@@ -690,19 +736,19 @@ class AbsensiController extends Controller
             ], 404);
         }
 
-    $today = Carbon::today('Asia/Jakarta');
+        $now = Carbon::now('Asia/Jakarta');
+        $today = $now->toDateString();
         $absensi = Absensi::with(['murid.kelas'])
             ->where('murid_id', $murid->id)
-        ->whereDate('tanggal', $today->toDateString())
+            ->whereDate('tanggal', $today)
             ->first();
-            
+
+        $currentHour = $now->hour;
         // Determine status based on whether student has attended
-        $status = 'alpha'; // Default status is alpha
         if ($absensi) {
             $status = $absensi->status;
         } else {
             // Check if it's still early in the day (before 10 AM)
-            $currentHour = Carbon::now('Asia/Jakarta')->hour;
             if ($currentHour < 10) {
                 $status = 'belum_absen'; // Still time to attend
             } else {
@@ -714,9 +760,9 @@ class AbsensiController extends Controller
             'success' => true,
             'is_absen' => (bool) $absensi,
             'data' => $absensi ? new AbsensiResource($absensi) : null,
-            'status' => $status, // Add status field 
-            'message' => $absensi ? 'Sudah absen' : (isset($currentHour) && $currentHour < 10 ? 'Belum absen' : 'Alpha'),
-            'tanggal' => $today->toDateString(),
+            'status' => $status, // Add status field
+            'message' => $absensi ? 'Sudah absen' : ($currentHour < 10 ? 'Belum absen' : 'Alpha'),
+            'tanggal' => $today,
         ]);
     }
 }

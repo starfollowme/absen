@@ -236,4 +236,16 @@ class AbsensiModelTest extends TestCase
         $this->assertFalse($lulusMurid->fresh()->is_active);
         $this->assertFalse($nonaktifMurid->fresh()->is_active);
     }
+
+    public function test_format_wib_time_handles_bare_times_iso_strings_and_null(): void
+    {
+        $this->assertNull(Absensi::formatWibTime(null));
+        $this->assertNull(Absensi::formatWibTime(''));
+        $this->assertSame('06:15:00', Absensi::formatWibTime('06:15:00'));
+        $this->assertSame('06:15', Absensi::formatWibTime('06:15:00', 'H:i'));
+        $this->assertSame('06:15:00', Absensi::formatWibTime('2026-11-28 06:15:00'));
+        $this->assertSame('06:15:00', Absensi::formatWibTime('2026-11-27T23:15:00.000000Z'));
+        $this->assertSame('06:15:00', Absensi::formatWibTime('2026-11-28T06:15:00+07:00'));
+        $this->assertSame('06:15:00', Absensi::formatWibTime(Carbon::create(2026, 11, 27, 23, 15, 0, 'UTC')));
+    }
 }

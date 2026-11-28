@@ -118,7 +118,12 @@ class KelasManagementController extends Controller
             return view('walikelas.kelas.no-class');
         }
         
-        $query = $kelas->murid()->active();
+        $todayDate = Carbon::today('Asia/Jakarta')->toDateString();
+
+        $query = $kelas->murid()->active()->with([
+            'absensi' => fn ($q) => $q->whereDate('tanggal', $todayDate)
+                ->when($kelas->tahun_ajaran_id, fn ($sub) => $sub->where('tahun_ajaran_id', $kelas->tahun_ajaran_id)),
+        ]);
         
         // Search functionality
         if ($request->filled('search')) {
@@ -132,7 +137,7 @@ class KelasManagementController extends Controller
         $students = $query->orderBy('nama')->paginate(15);
         $students->appends($request->query());
         
-        return view('walikelas.kelas.students', compact('kelas', 'students'));
+        return view('walikelas.kelas.students', compact('kelas', 'students', 'todayDate'));
     }
 
     /**

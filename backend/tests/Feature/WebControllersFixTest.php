@@ -665,6 +665,8 @@ class WebControllersFixTest extends TestCase
             ->assertOk()
             ->assertViewHas('statistics', fn (array $stats) => $stats['total'] === 1 && $stats['hadir'] === 1 && $stats['alpha'] === 0)
             ->assertSee('Hadir milik Budi')
+            ->assertSee('06:15 WIB')
+            ->assertDontSee('13:15')
             ->assertDontSee('Alpha milik Siswa Lain');
 
         $this->get(route('murid.attendance.index', [
@@ -1059,7 +1061,61 @@ class WebControllersFixTest extends TestCase
             ->assertOk()
             ->assertSee('Murid Dashboard Test')
             ->assertSee('XI RPL 3')
+            ->assertSee('06:15 WIB')
+            ->assertDontSee('13:15')
             ->assertViewHas('totalAbsensi', 1)
             ->assertViewHas('absensiHadir', 1);
+    }
+
+    public function test_walikelas_students_view_uses_wib_today_across_utc_midnight(): void
+    {
+        // 2026-07-15 06:15:00 WIB === 2026-07-14 23:15:00 UTC
+        Carbon::setTestNow(Carbon::create(2026, 7, 15, 6, 15, 0, 'Asia/Jakarta'));
+
+        $activeYear = $this->createActiveYear('2026/2027', 2026, 2027, true);
+        $guru = $this->createGuru(['nama' => 'Wali Pagi', 'is_wali_kelas' => true]);
+        $kelas = Kelas::create([
+            'nama_kelas' => 'X PPLG 1',
+            'jurusan' => 'RPL',
+            'tingkat' => '10',
+            'tahun_ajaran_id' => $activeYear->id,
+        ]);
+        WaliKelasAssignment::create([
+            'guru_id' => $guru->id,
+            'kelas_id' => $kelas->id,
+            'tahun_ajaran_id' => $activeYear->id,
+            'is_active' => true,
+            'is_hibernated' => false,
+        ]);
+
+        $murid = Murid::create([
+            'nis' => '20267777',
+            'nama' => 'Siswa Pagi WIB',
+            'password' => 'Pass1234!',
+            'kelas_id' => $kelas->id,
+            'tahun_ajaran_id' => $activeYear->id,
+            'status' => 'aktif',
+            'is_hibernated' => false,
+        ]);
+
+        Absensi::create([
+            'murid_id' => $murid->id,
+            'guru_id' => $guru->id,
+            'tahun_ajaran_id' => $activeYear->id,
+            'tanggal' => '2026-07-15',
+            'status' => 'Hadir',
+            'jam_datang' => '06:15:00',
+            'waktu_absen' => '06:15:00',
+        ]);
+
+        $this->actingAs($guru, 'guru')
+            ->get(route('walikelas.kelas.students'))
+            ->assertOk()
+            ->assertViewHas('students', fn ($students) => $students->every(fn ($s) => $s->relationLoaded('absensi')))
+            ->assertSee('Siswa Pagi WIB')
+            ->assertSee('<span class="badge bg-success-subtle text-success-emphasis">Hadir</span>', false)
+            ->assertSee('06:15')
+            ->assertDontSee('13:15')
+            ->assertDontSee('<span class="badge bg-secondary-subtle text-secondary-emphasis">Belum Absen</span>', false);
     }
 }

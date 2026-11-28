@@ -499,4 +499,55 @@ class AcademicYearRolloverTest extends TestCase
         $this->assertSame(0, $result['data']['students_migrated']);
         $this->assertSame(0, $result['data']['teachers_migrated']);
     }
+
+    public function test_controller_activate_and_store_flash_rollover_warnings_for_unmatched_classes(): void
+    {
+        $tahun1 = $this->createYear(2025, 2026, true);
+        $tahun2 = $this->createYear(2026, 2027, false);
+
+        // Year 1 has 10 MPLB 4, while Year 2 only has 11 MPLB 1 (no 11 MPLB 4).
+        $kelas10Mplb4 = $this->createClass($tahun1, '10 MPLB 4', 'MPLB', 10);
+        $this->createClass($tahun2, '11 MPLB 1', 'MPLB', 11);
+
+        $unmatchedStudent = $this->createStudent($kelas10Mplb4, $tahun1, '2560001', 'Siswa MPLB 4', 'PassMplb4!');
+
+        $admin = Admin::create([
+            'nip' => '197501012000016001',
+            'nama' => 'Admin Warning',
+            'email' => 'admin.warning@example.test',
+            'password' => 'AdminPass123!',
+        ]);
+
+        $this->actingAs($admin, 'admin')
+            ->from(route('admin.tahun-ajaran.index'))
+            ->post(route('admin.tahun-ajaran.activate', $tahun2->id), [
+                'migrate_classes' => 0,
+                'migrate_students' => 1,
+            ])
+            ->assertRedirect(route('admin.tahun-ajaran.index'))
+            ->assertSessionHas('success')
+            ->assertSessionHas('warning', fn (string $warning): bool => str_contains($warning, '10 MPLB 4'));
+
+        $this->get(route('admin.tahun-ajaran.index'))
+            ->assertOk()
+            ->assertSee('alert-warning')
+            ->assertSee('10 MPLB 4');
+
+        $this->assertTrue((bool) $unmatchedStudent->fresh()->is_hibernated);
+
+        // Also verify store() with auto_activate=1 surfaces warnings when another year activates with unmatched class.
+        $kelas10Mplb4Y2 = $this->createClass($tahun2, '10 MPLB 4', 'MPLB', 10);
+        $this->createStudent($kelas10Mplb4Y2, $tahun2, '2660001', 'Siswa MPLB 4 Baru', 'PassMplb4Baru!');
+
+        $this->post(route('admin.tahun-ajaran.store'), [
+            'tahun_mulai' => 2027,
+            'tahun_selesai' => 2028,
+            'deskripsi' => 'Tahun ajaran auto-activate dengan warning',
+            'auto_activate' => 1,
+            'migrate_classes' => 0,
+            'migrate_students' => 1,
+        ])->assertRedirect(route('admin.tahun-ajaran.index'))
+            ->assertSessionHas('success')
+            ->assertSessionHas('warning', fn (string $warning): bool => str_contains($warning, '10 MPLB 4'));
+    }
 }
