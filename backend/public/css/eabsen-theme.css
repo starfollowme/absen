@@ -1,11 +1,11 @@
 /* ==========================================================================
-   e-Absen Sebelas — Unified UI/UX Pro Max Theme (Laravel + Bootstrap 5.3)
+   e-Absen Sebelas — Unified UI/UX Pro Max Theme (Light + Dark + Bootstrap 5.3)
    ========================================================================== */
 
 :root {
   --ea-primary: #2563EB;
   --ea-primary-hover: #1D4ED8;
-  --ea-primary-soft: #EFF6FF;
+  --ea-primary-soft: rgba(37, 99, 235, 0.11);
   --ea-sidebar-bg: #0F172A;
   --ea-sidebar-surface: #1E293B;
   --ea-sidebar-width: 264px;
@@ -13,6 +13,7 @@
   --ea-bg: #F4F6FA;
   --ea-surface: #FFFFFF;
   --ea-surface-subtle: #F8FAFC;
+  --ea-topbar-bg: rgba(255, 255, 255, 0.90);
   --ea-text: #0F172A;
   --ea-text-muted: #475569;
   --ea-border: #E2E8F0;
@@ -25,12 +26,11 @@
   --ea-radius-md: 12px;
   --ea-radius-lg: 16px;
   --ea-shadow-xs: 0 1px 2px rgba(15, 23, 42, 0.04);
-  --ea-shadow-sm: 0 1px 3px rgba(15, 23, 42, 0.06), 0 1px 2px rgba(15, 23, 42, 0.04);
-  --ea-shadow-md: 0 8px 24px rgba(15, 23, 42, 0.07);
+  --ea-shadow-sm: 0 4px 12px rgba(15, 23, 42, 0.06);
+  --ea-shadow-md: 0 10px 28px rgba(15, 23, 42, 0.09);
   --ea-font-sans: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
   --ea-font-mono: 'Fira Code', ui-monospace, SFMono-Regular, Menlo, monospace;
 
-  /* Override Bootstrap 5 core tokens seamlessly */
   --bs-body-font-family: var(--ea-font-sans);
   --bs-body-bg: var(--ea-bg);
   --bs-body-color: var(--ea-text);
@@ -38,6 +38,30 @@
   --bs-primary-rgb: 37, 99, 235;
   --bs-border-color: var(--ea-border);
   --bs-border-radius: 0.625rem;
+}
+
+[data-bs-theme="dark"] {
+  --ea-primary: #3B82F6;
+  --ea-primary-hover: #60A5FA;
+  --ea-primary-soft: rgba(59, 130, 246, 0.16);
+  --ea-bg: #0B1120;
+  --ea-surface: #111827;
+  --ea-surface-subtle: #1E293B;
+  --ea-topbar-bg: rgba(17, 24, 39, 0.88);
+  --ea-text: #F8FAFC;
+  --ea-text-muted: #94A3B8;
+  --ea-border: #1E293B;
+  --ea-border-strong: #334155;
+  --ea-shadow-xs: 0 1px 3px rgba(0, 0, 0, 0.35);
+  --ea-shadow-sm: 0 6px 16px rgba(0, 0, 0, 0.40);
+  --ea-shadow-md: 0 12px 32px rgba(0, 0, 0, 0.50);
+
+  --bs-body-bg: var(--ea-bg);
+  --bs-body-color: var(--ea-text);
+  --bs-border-color: var(--ea-border);
+  --bs-tertiary-bg: var(--ea-surface-subtle);
+  --bs-emphasis-color: #F8FAFC;
+  --bs-secondary-color: #94A3B8;
 }
 
 *,
@@ -58,6 +82,7 @@ body {
   line-height: 1.5;
   -webkit-font-smoothing: antialiased;
   overflow-x: hidden;
+  transition: background-color 0.2s ease, color 0.2s ease;
 }
 
 code,
@@ -69,6 +94,33 @@ code,
 
 .ea-tabular-num {
   font-variant-numeric: tabular-nums;
+}
+
+/* ==========================================================================
+   Global Top Navigation Loader Bar
+   ========================================================================== */
+.ea-top-loader {
+  position: fixed;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 3px;
+  z-index: 3000;
+  pointer-events: none;
+  opacity: 0;
+  background: linear-gradient(90deg, #2563EB, #0EA5E9, #60A5FA);
+  background-size: 200% 100%;
+  transition: opacity 0.15s ease;
+}
+
+.ea-top-loader.is-active {
+  opacity: 1;
+  animation: eaBeamSlide 1.1s linear infinite;
+}
+
+@keyframes eaBeamSlide {
+  0% { background-position: 200% 0; }
+  100% { background-position: -200% 0; }
 }
 
 /* Skip Link for Keyboard Users */
@@ -109,6 +161,57 @@ summary {
   outline-offset: 2px;
 }
 
+.ea-sidebar :focus-visible {
+  outline-color: #60A5FA;
+}
+
+/* ==========================================================================
+   Theme Toggle Button & Surface Pill
+   ========================================================================== */
+.ea-theme-toggle {
+  width: 38px;
+  height: 38px;
+  padding: 0 !important;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 10px !important;
+}
+
+.ea-surface-pill {
+  background-color: var(--ea-surface);
+  border: 1px solid var(--ea-border);
+  border-radius: 10px;
+  color: var(--ea-text-muted);
+}
+
+/* Safe Dark Mode Adapter for Legacy Light Utility Classes */
+[data-bs-theme="dark"] .bg-white,
+[data-bs-theme="dark"] .bg-light {
+  background-color: var(--ea-surface-subtle) !important;
+  color: var(--ea-text) !important;
+}
+
+[data-bs-theme="dark"] .text-dark {
+  color: var(--ea-text) !important;
+}
+
+[data-bs-theme="dark"] .border-light {
+  border-color: var(--ea-border) !important;
+}
+
+[data-bs-theme="dark"] .list-group-item {
+  background-color: transparent;
+  color: var(--ea-text);
+  border-color: var(--ea-border);
+}
+
+[data-bs-theme="dark"] .modal-content {
+  background-color: var(--ea-surface);
+  border-color: var(--ea-border-strong);
+  color: var(--ea-text);
+}
+
 /* ==========================================================================
    Sidebar + Topbar Shell (Admin & Wali Kelas)
    ========================================================================== */
@@ -119,7 +222,7 @@ summary {
 
 .ea-sidebar {
   width: var(--ea-sidebar-width);
-  background: var(--ea-sidebar-bg);
+  background: linear-gradient(180deg, #0F172A 0%, #0B1324 100%);
   color: #E2E8F0;
   position: fixed;
   top: 0;
@@ -143,17 +246,18 @@ summary {
 }
 
 .ea-sidebar-brand img {
-  width: 38px;
-  height: 38px;
-  border-radius: 10px;
+  width: 40px;
+  height: 40px;
+  border-radius: 11px;
   object-fit: contain;
   background: rgba(255, 255, 255, 0.96);
-  padding: 3px;
+  padding: 4px;
   flex-shrink: 0;
+  box-shadow: 0 4px 10px rgba(0, 0, 0, 0.2);
 }
 
 .ea-sidebar-brand-title {
-  font-size: 0.975rem;
+  font-size: 0.98rem;
   font-weight: 700;
   line-height: 1.2;
   color: #FFFFFF;
@@ -171,6 +275,8 @@ summary {
   flex: 1;
   overflow-y: auto;
   padding: 14px 12px;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(148, 163, 184, 0.25) transparent;
 }
 
 .ea-nav-label {
@@ -183,6 +289,7 @@ summary {
 }
 
 .ea-nav-link {
+  position: relative;
   display: flex;
   align-items: center;
   gap: 11px;
@@ -193,8 +300,8 @@ summary {
   text-decoration: none;
   font-size: 0.89rem;
   font-weight: 500;
-  transition: background-color 0.18s ease, color 0.18s ease;
-  min-height: 42px;
+  transition: background-color 0.18s ease, color 0.18s ease, transform 0.18s ease;
+  min-height: 44px;
 }
 
 .ea-nav-link i {
@@ -206,7 +313,7 @@ summary {
 }
 
 .ea-nav-link:hover {
-  background-color: rgba(255, 255, 255, 0.07);
+  background-color: rgba(255, 255, 255, 0.08);
   color: #FFFFFF;
 }
 
@@ -215,10 +322,10 @@ summary {
 }
 
 .ea-nav-link.active {
-  background-color: var(--ea-primary);
+  background: linear-gradient(90deg, rgba(37, 99, 235, 0.95), rgba(29, 78, 216, 0.88));
   color: #FFFFFF;
   font-weight: 600;
-  box-shadow: 0 4px 12px rgba(37, 99, 235, 0.35);
+  box-shadow: 0 4px 14px rgba(37, 99, 235, 0.35);
 }
 
 .ea-nav-link.active i {
@@ -228,7 +335,7 @@ summary {
 .ea-sidebar-footer {
   padding: 14px;
   border-top: 1px solid rgba(255, 255, 255, 0.08);
-  background: rgba(15, 23, 42, 0.6);
+  background: rgba(15, 23, 42, 0.65);
 }
 
 .ea-sidebar-user-btn {
@@ -238,15 +345,15 @@ summary {
   width: 100%;
   padding: 8px 10px;
   border-radius: 10px;
-  background: rgba(255, 255, 255, 0.05);
-  border: 1px solid rgba(255, 255, 255, 0.08);
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid rgba(255, 255, 255, 0.09);
   color: #F8FAFC;
   text-align: left;
   transition: background-color 0.18s ease;
 }
 
 .ea-sidebar-user-btn:hover {
-  background: rgba(255, 255, 255, 0.1);
+  background: rgba(255, 255, 255, 0.12);
 }
 
 .ea-avatar-circle {
@@ -274,8 +381,8 @@ summary {
 
 .ea-topbar {
   height: var(--ea-topbar-height);
-  background: rgba(255, 255, 255, 0.92);
-  backdrop-filter: blur(8px);
+  background: var(--ea-topbar-bg);
+  backdrop-filter: blur(10px);
   border-bottom: 1px solid var(--ea-border);
   padding: 0 24px;
   display: flex;
@@ -295,8 +402,8 @@ summary {
 
 .ea-mobile-menu-btn {
   display: none;
-  width: 42px;
-  height: 42px;
+  width: 44px;
+  height: 44px;
   border-radius: 10px;
   border: 1px solid var(--ea-border);
   background: var(--ea-surface);
@@ -314,7 +421,7 @@ summary {
   display: none;
   position: fixed;
   inset: 0;
-  background: rgba(15, 23, 42, 0.5);
+  background: rgba(15, 23, 42, 0.55);
   backdrop-filter: blur(2px);
   z-index: 1035;
 }
@@ -350,10 +457,11 @@ summary {
 }
 
 /* ==========================================================================
-   Portal Shell (Guru & Murid — Responsive Desktop + Mobile Bottom Nav)
+   Portal Shell (Guru & Murid)
    ========================================================================== */
 .ea-portal-nav {
-  background: var(--ea-surface);
+  background: var(--ea-topbar-bg);
+  backdrop-filter: blur(10px);
   border-bottom: 1px solid var(--ea-border);
   position: sticky;
   top: 0;
@@ -382,6 +490,7 @@ summary {
   font-weight: 600;
   color: var(--ea-text-muted);
   text-decoration: none;
+  min-height: 40px;
   transition: background-color 0.18s ease, color 0.18s ease;
 }
 
@@ -400,8 +509,8 @@ summary {
   bottom: 0;
   left: 0;
   right: 0;
-  background: rgba(255, 255, 255, 0.96);
-  backdrop-filter: blur(10px);
+  background: var(--ea-topbar-bg);
+  backdrop-filter: blur(12px);
   border-top: 1px solid var(--ea-border);
   display: flex;
   justify-content: space-around;
@@ -504,7 +613,7 @@ summary {
 }
 
 .ea-stat-card:hover {
-  border-color: var(--ea-border-strong);
+  border-color: var(--ea-primary);
   box-shadow: var(--ea-shadow-sm);
 }
 
@@ -550,8 +659,8 @@ summary {
 }
 
 .ea-action-tile:hover {
-  border-color: #93C5FD;
-  background: #F8FAFF;
+  border-color: var(--ea-primary);
+  background: var(--ea-primary-soft);
   box-shadow: var(--ea-shadow-sm);
   color: var(--ea-text);
 }
@@ -585,7 +694,7 @@ summary {
 }
 
 .table-hover > tbody > tr:hover > * {
-  background-color: #F8FAFC;
+  background-color: var(--ea-surface-subtle);
 }
 
 .badge {
@@ -604,6 +713,7 @@ summary {
   border-radius: 8px !important;
   border: 1px solid var(--ea-border);
   color: var(--ea-text-muted);
+  background-color: var(--ea-surface);
   font-weight: 600;
   font-size: 0.85rem;
   padding: 0.42rem 0.78rem;
@@ -651,7 +761,9 @@ summary {
 .form-control:focus,
 .form-select:focus {
   border-color: var(--ea-primary);
-  box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.14);
+  box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.18);
+  background-color: var(--ea-surface);
+  color: var(--ea-text);
 }
 
 .btn {

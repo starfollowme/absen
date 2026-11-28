@@ -102,7 +102,7 @@
                                         <td colspan="4">
                                             <div class="ea-empty-state">
                                                 <div class="ea-empty-state-icon"><i class="fas fa-users" aria-hidden="true"></i></div>
-                                                <div class="fw-semibold text-dark mb-1">Tidak ada murid di kelas ini</div>
+                                                <div class="fw-semibold text-body mb-1">Tidak ada murid di kelas ini</div>
                                             </div>
                                         </td>
                                     </tr>
@@ -113,7 +113,7 @@
 
                     @if($murid->count() > 0)
                         <div class="card-footer d-flex justify-content-end gap-2">
-                            <button type="submit" class="btn btn-primary">
+                            <button type="submit" class="btn btn-primary" data-loading-text="Menyimpan...">
                                 <i class="fas fa-save me-1" aria-hidden="true"></i> Simpan Absensi
                             </button>
                         </div>

@@ -6,6 +6,7 @@
     @stack('styles')
 </head>
 <body>
+    <div id="eaTopLoader" class="ea-top-loader" aria-hidden="true"></div>
     <a href="#main-content" class="ea-skip-link">Lewati ke konten utama</a>
 
     @php
@@ -19,28 +20,30 @@
             <a href="{{ route('murid.dashboard') }}" class="d-flex align-items-center gap-2 text-decoration-none">
                 <img src="{{ asset('img/logo11.png') }}" alt="Logo SMK Negeri 11 Bandung" width="36" height="36" class="rounded-2 object-fit-contain">
                 <div>
-                    <div class="fw-bold text-dark lh-sm" style="font-size: 0.95rem;">e-Absen Sebelas</div>
+                    <div class="fw-bold text-body lh-sm" style="font-size: 0.95rem;">e-Absen Sebelas</div>
                     <div class="text-muted" style="font-size: 0.72rem;">Portal Murid</div>
                 </div>
             </a>
 
             <nav class="d-none d-md-flex align-items-center gap-1" aria-label="Menu Murid">
-                <a href="{{ route('murid.dashboard') }}" class="ea-portal-link {{ request()->routeIs('murid.dashboard') ? 'active' : '' }}">
+                <a href="{{ route('murid.dashboard') }}" class="ea-portal-link {{ request()->routeIs('murid.dashboard') ? 'active' : '' }}" @if(request()->routeIs('murid.dashboard')) aria-current="page" @endif>
                     <i class="fas fa-home" aria-hidden="true"></i> Beranda
                 </a>
-                <a href="{{ route('murid.attendance.index') }}" class="ea-portal-link {{ request()->routeIs('murid.attendance.*') ? 'active' : '' }}">
+                <a href="{{ route('murid.attendance.index') }}" class="ea-portal-link {{ request()->routeIs('murid.attendance.*') ? 'active' : '' }}" @if(request()->routeIs('murid.attendance.*')) aria-current="page" @endif>
                     <i class="fas fa-history" aria-hidden="true"></i> Riwayat Absensi
                 </a>
-                <a href="{{ route('murid.profile.index') }}" class="ea-portal-link {{ request()->routeIs('murid.profile.*') ? 'active' : '' }}">
+                <a href="{{ route('murid.profile.index') }}" class="ea-portal-link {{ request()->routeIs('murid.profile.*') ? 'active' : '' }}" @if(request()->routeIs('murid.profile.*')) aria-current="page" @endif>
                     <i class="fas fa-user" aria-hidden="true"></i> Profil
                 </a>
             </nav>
 
-            <div class="dropdown">
-                <button type="button" class="btn btn-outline-secondary btn-sm dropdown-toggle d-flex align-items-center gap-2" data-bs-toggle="dropdown" aria-expanded="false">
-                    <span class="ea-avatar-circle" style="width: 26px; height: 26px; font-size: 0.7rem;">{{ $muridInitials }}</span>
-                    <span class="d-none d-sm-inline text-truncate" style="max-width: 140px;">{{ $muridName }}</span>
-                </button>
+            <div class="d-flex align-items-center gap-2">
+                @include('partials.theme-toggle')
+                <div class="dropdown">
+                    <button type="button" class="btn btn-outline-secondary btn-sm dropdown-toggle d-flex align-items-center gap-2" data-bs-toggle="dropdown" aria-expanded="false">
+                        <span class="ea-avatar-circle" style="width: 26px; height: 26px; font-size: 0.7rem;">{{ $muridInitials }}</span>
+                        <span class="d-none d-sm-inline text-truncate" style="max-width: 140px;">{{ $muridName }}</span>
+                    </button>
                 <ul class="dropdown-menu dropdown-menu-end shadow-sm">
                     <li>
                         <a class="dropdown-item" href="{{ route('murid.profile.index') }}">
@@ -57,6 +60,7 @@
                         </form>
                     </li>
                 </ul>
+                </div>
             </div>
         </div>
     </header>
@@ -66,21 +70,22 @@
     </main>
 
     <nav class="ea-bottom-nav" aria-label="Navigasi Bawah Murid">
-        <a href="{{ route('murid.dashboard') }}" class="ea-bottom-nav-item {{ request()->routeIs('murid.dashboard') ? 'active' : '' }}">
+        <a href="{{ route('murid.dashboard') }}" class="ea-bottom-nav-item {{ request()->routeIs('murid.dashboard') ? 'active' : '' }}" @if(request()->routeIs('murid.dashboard')) aria-current="page" @endif>
             <i class="fas fa-home" aria-hidden="true"></i>
             <span>Beranda</span>
         </a>
-        <a href="{{ route('murid.attendance.index') }}" class="ea-bottom-nav-item {{ request()->routeIs('murid.attendance.*') ? 'active' : '' }}">
+        <a href="{{ route('murid.attendance.index') }}" class="ea-bottom-nav-item {{ request()->routeIs('murid.attendance.*') ? 'active' : '' }}" @if(request()->routeIs('murid.attendance.*')) aria-current="page" @endif>
             <i class="fas fa-history" aria-hidden="true"></i>
             <span>Riwayat</span>
         </a>
-        <a href="{{ route('murid.profile.index') }}" class="ea-bottom-nav-item {{ request()->routeIs('murid.profile.*') ? 'active' : '' }}">
+        <a href="{{ route('murid.profile.index') }}" class="ea-bottom-nav-item {{ request()->routeIs('murid.profile.*') ? 'active' : '' }}" @if(request()->routeIs('murid.profile.*')) aria-current="page" @endif>
             <i class="fas fa-user" aria-hidden="true"></i>
             <span>Profil</span>
         </a>
     </nav>
 
     <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+    @include('partials.app-scripts')
     @stack('scripts')
 </body>
 </html>

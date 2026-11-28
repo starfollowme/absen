@@ -13,7 +13,7 @@
             <h2 class="ea-page-title">Dashboard Kelas {{ $kelas->nama_kelas }}</h2>
             <p class="ea-page-subtitle mb-0">Kelola data murid dan pantau kehadiran kelas secara harian</p>
         </div>
-        <div class="d-flex align-items-center gap-2 text-muted small bg-white border rounded-3 px-3 py-2">
+        <div class="d-flex align-items-center gap-2 text-muted small ea-surface-pill">
             <i class="far fa-calendar-alt text-primary" aria-hidden="true"></i>
             <span>{{ $today->isoFormat('dddd, D MMMM Y') }}</span>
         </div>
@@ -126,7 +126,7 @@
                         <div class="row g-3">
                             @foreach(['Hadir' => 'success', 'Terlambat' => 'warning', 'Sakit' => 'info', 'Izin' => 'primary', 'Alpha' => 'danger'] as $status => $color)
                                 <div class="col-6">
-                                    <div class="border rounded-3 p-3 d-flex justify-content-between align-items-center bg-light">
+                                    <div class="border rounded-3 p-3 d-flex justify-content-between align-items-center bg-body-tertiary">
                                         <span class="small fw-medium">{{ $status }}</span>
                                         <span class="badge bg-{{ $color }}-subtle text-{{ $color }}-emphasis ea-tabular-num">
                                             {{ $weeklyAttendance->get($status, 0) }}

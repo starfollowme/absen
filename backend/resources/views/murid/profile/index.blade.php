@@ -106,7 +106,7 @@
                         </div>
 
                         <div class="d-flex justify-content-end">
-                            <button type="submit" class="btn btn-primary">
+                            <button type="submit" class="btn btn-primary" data-loading-text="Menyimpan...">
                                 <i class="fas fa-save me-1" aria-hidden="true"></i> Simpan Perubahan
                             </button>
                         </div>

@@ -6,6 +6,7 @@
     @stack('styles')
 </head>
 <body>
+    <div id="eaTopLoader" class="ea-top-loader" aria-hidden="true"></div>
     <a href="#main-content" class="ea-skip-link">Lewati ke konten utama</a>
 
     @php
@@ -28,35 +29,35 @@
 
             <nav class="ea-sidebar-nav">
                 <div class="ea-nav-label">Menu Utama</div>
-                <a class="ea-nav-link {{ request()->routeIs('walikelas.dashboard') ? 'active' : '' }}" href="{{ route('walikelas.dashboard') }}">
+                <a class="ea-nav-link {{ request()->routeIs('walikelas.dashboard') ? 'active' : '' }}" href="{{ route('walikelas.dashboard') }}" @if(request()->routeIs('walikelas.dashboard')) aria-current="page" @endif>
                     <i class="fas fa-home" aria-hidden="true"></i>
                     <span>Dashboard Guru</span>
                 </a>
-                <a class="ea-nav-link {{ request()->routeIs('walikelas.kelas.dashboard') ? 'active' : '' }}" href="{{ route('walikelas.kelas.dashboard') }}">
+                <a class="ea-nav-link {{ request()->routeIs('walikelas.kelas.dashboard') ? 'active' : '' }}" href="{{ route('walikelas.kelas.dashboard') }}" @if(request()->routeIs('walikelas.kelas.dashboard')) aria-current="page" @endif>
                     <i class="fas fa-chalkboard" aria-hidden="true"></i>
                     <span>Dashboard Kelas</span>
                 </a>
 
                 <div class="ea-nav-label">Manajemen Kelas</div>
-                <a class="ea-nav-link {{ request()->routeIs('walikelas.kelas.students') ? 'active' : '' }}" href="{{ route('walikelas.kelas.students') }}">
+                <a class="ea-nav-link {{ request()->routeIs('walikelas.kelas.students') ? 'active' : '' }}" href="{{ route('walikelas.kelas.students') }}" @if(request()->routeIs('walikelas.kelas.students')) aria-current="page" @endif>
                     <i class="fas fa-users" aria-hidden="true"></i>
                     <span>Daftar Murid</span>
                 </a>
-                <a class="ea-nav-link {{ request()->routeIs('walikelas.kelas.attendance-reports') ? 'active' : '' }}" href="{{ route('walikelas.kelas.attendance-reports') }}">
+                <a class="ea-nav-link {{ request()->routeIs('walikelas.kelas.attendance-reports') ? 'active' : '' }}" href="{{ route('walikelas.kelas.attendance-reports') }}" @if(request()->routeIs('walikelas.kelas.attendance-reports')) aria-current="page" @endif>
                     <i class="fas fa-chart-bar" aria-hidden="true"></i>
                     <span>Laporan Absensi</span>
                 </a>
-                <a class="ea-nav-link {{ request()->routeIs('walikelas.kelas.info') ? 'active' : '' }}" href="{{ route('walikelas.kelas.info') }}">
+                <a class="ea-nav-link {{ request()->routeIs('walikelas.kelas.info') ? 'active' : '' }}" href="{{ route('walikelas.kelas.info') }}" @if(request()->routeIs('walikelas.kelas.info')) aria-current="page" @endif>
                     <i class="fas fa-info-circle" aria-hidden="true"></i>
                     <span>Info Kelas</span>
                 </a>
-                <a class="ea-nav-link {{ request()->routeIs('walikelas.murid.export') ? 'active' : '' }}" href="{{ route('walikelas.murid.export') }}">
+                <a class="ea-nav-link {{ request()->routeIs('walikelas.murid.export') ? 'active' : '' }}" href="{{ route('walikelas.murid.export') }}" @if(request()->routeIs('walikelas.murid.export')) aria-current="page" @endif>
                     <i class="fas fa-file-excel" aria-hidden="true"></i>
                     <span>Export Data</span>
                 </a>
 
                 <div class="ea-nav-label">Akun</div>
-                <a class="ea-nav-link {{ request()->routeIs('walikelas.profile.*') ? 'active' : '' }}" href="{{ route('walikelas.profile.index') }}">
+                <a class="ea-nav-link {{ request()->routeIs('walikelas.profile.*') ? 'active' : '' }}" href="{{ route('walikelas.profile.index') }}" @if(request()->routeIs('walikelas.profile.*')) aria-current="page" @endif>
                     <i class="fas fa-user" aria-hidden="true"></i>
                     <span>Profil Saya</span>
                 </a>
@@ -101,10 +102,11 @@
                     <h1 class="ea-topbar-title">@yield('title', 'Dashboard Wali Kelas')</h1>
                 </div>
 
-                <div class="d-flex align-items-center gap-3">
+                <div class="d-flex align-items-center gap-2 gap-sm-3">
                     <span class="badge bg-primary-subtle text-primary-emphasis d-none d-sm-inline-flex align-items-center gap-1">
                         <i class="fas fa-chalkboard-teacher" aria-hidden="true"></i> Wali Kelas
                     </span>
+                    @include('partials.theme-toggle')
                     <div class="dropdown">
                         <button class="btn btn-outline-secondary btn-sm dropdown-toggle d-flex align-items-center gap-2" type="button" data-bs-toggle="dropdown" aria-expanded="false">
                             <i class="fas fa-user-circle" aria-hidden="true"></i>
@@ -137,46 +139,8 @@
     </div>
 
     <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
-    <script>
-        document.addEventListener('DOMContentLoaded', function() {
-            const mobileToggle = document.getElementById('mobileToggle');
-            const sidebar = document.getElementById('sidebar');
-            const backdrop = document.getElementById('sidebarBackdrop');
-
-            function setSidebarOpen(open) {
-                if (!sidebar || !backdrop || !mobileToggle) return;
-                sidebar.classList.toggle('show', open);
-                backdrop.classList.toggle('show', open);
-                mobileToggle.setAttribute('aria-expanded', open ? 'true' : 'false');
-            }
-
-            if (mobileToggle) {
-                mobileToggle.addEventListener('click', function() {
-                    setSidebarOpen(!sidebar.classList.contains('show'));
-                });
-            }
-
-            if (backdrop) {
-                backdrop.addEventListener('click', function() {
-                    setSidebarOpen(false);
-                });
-            }
-
-            document.addEventListener('keydown', function(e) {
-                if (e.key === 'Escape' && sidebar && sidebar.classList.contains('show')) {
-                    setSidebarOpen(false);
-                }
-            });
-
-            document.querySelectorAll('.alert-auto-dismiss').forEach(function(alertEl) {
-                setTimeout(function() {
-                    if (document.body.contains(alertEl)) {
-                        bootstrap.Alert.getOrCreateInstance(alertEl).close();
-                    }
-                }, 5000);
-            });
-        });
-    </script>
+    <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
+    @include('partials.app-scripts')
     @stack('scripts')
 </body>
 </html>

@@ -45,7 +45,7 @@
                             <div class="form-text">File hasil pembersihan akan disimpan dengan nama ini.</div>
                         </div>
 
-                        <button type="submit" class="btn btn-primary">
+                        <button type="submit" class="btn btn-primary" data-loading-text="Membersihkan...">
                             <i class="fas fa-broom me-1" aria-hidden="true"></i> Bersihkan Data Excel
                         </button>
                     </form>

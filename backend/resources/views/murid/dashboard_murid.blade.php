@@ -209,7 +209,7 @@
                                 <td colspan="5">
                                     <div class="ea-empty-state">
                                         <div class="ea-empty-state-icon"><i class="fas fa-calendar-check" aria-hidden="true"></i></div>
-                                        <div class="fw-semibold text-dark mb-1">Belum ada riwayat absensi</div>
+                                        <div class="fw-semibold text-body mb-1">Belum ada riwayat absensi</div>
                                         <p class="small mb-0">Catatan kehadiran Anda akan muncul di sini setelah melakukan absen.</p>
                                     </div>
                                 </td>

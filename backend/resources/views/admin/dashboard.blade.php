@@ -8,7 +8,7 @@
                 <h2 class="ea-page-title">Selamat Datang, {{ $user->nama ?? $user->name ?? 'Admin' }}</h2>
                 <p class="ea-page-subtitle">Ringkasan kehadiran dan data master e-Absen Sebelas</p>
             </div>
-            <div class="d-flex align-items-center gap-2 text-muted small bg-white border rounded-3 px-3 py-2">
+            <div class="d-flex align-items-center gap-2 text-muted small ea-surface-pill">
                 <i class="far fa-clock text-primary" aria-hidden="true"></i>
                 <span class="ea-tabular-num">{{ $today->isoFormat('dddd, D MMMM Y • HH:mm') }} WIB</span>
             </div>
@@ -195,7 +195,7 @@
                                         @endif
                                     </span>
                                     <div class="flex-grow-1">
-                                        <div class="small text-dark">{{ $notif['message'] }}</div>
+                                        <div class="small text-body">{{ $notif['message'] }}</div>
                                         <small class="text-muted">{{ $notif['time'] }}</small>
                                     </div>
                                 </div>
@@ -356,23 +356,39 @@
 @push('scripts')
 <script>
 document.addEventListener('DOMContentLoaded', function() {
+    function getChartPalette() {
+        const isDark = document.documentElement.getAttribute('data-bs-theme') === 'dark';
+        return {
+            text: isDark ? '#CBD5E1' : '#475569',
+            grid: isDark ? 'rgba(148, 163, 184, 0.16)' : '#E2E8F0',
+            surface: isDark ? '#111C2D' : '#FFFFFF',
+            lineArea: isDark ? 'rgba(59, 130, 246, 0.22)' : 'rgba(37, 99, 235, 0.12)',
+            lineStroke: isDark ? '#60A5FA' : '#2563EB'
+        };
+    }
+
+    let palette = getChartPalette();
     Chart.defaults.font.family = "'Plus Jakarta Sans', sans-serif";
-    Chart.defaults.color = '#475569';
+    Chart.defaults.color = palette.text;
+
+    let trendChart = null;
+    let statusChart = null;
+    let perbandinganChart = null;
 
     const ctxTrend = document.getElementById('absensiChart');
     if (ctxTrend) {
         const chartData = @json($chartData);
-        new Chart(ctxTrend, {
+        trendChart = new Chart(ctxTrend, {
             type: 'line',
             data: {
                 labels: chartData.map(item => item.date),
                 datasets: [{
                     label: 'Jumlah Hadir',
                     data: chartData.map(item => item.hadir),
-                    borderColor: '#2563EB',
-                    backgroundColor: 'rgba(37, 99, 235, 0.12)',
+                    borderColor: palette.lineStroke,
+                    backgroundColor: palette.lineArea,
                     borderWidth: 2.5,
-                    pointBackgroundColor: '#2563EB',
+                    pointBackgroundColor: palette.lineStroke,
                     pointRadius: 4,
                     pointHoverRadius: 6,
                     tension: 0.35,
@@ -383,15 +399,18 @@ document.addEventListener('DOMContentLoaded', function() {
                 responsive: true,
                 maintainAspectRatio: false,
                 scales: {
-                    x: { grid: { display: false } },
+                    x: {
+                        grid: { display: false },
+                        ticks: { color: palette.text }
+                    },
                     y: {
                         beginAtZero: true,
-                        ticks: { stepSize: 1 },
-                        grid: { color: '#E2E8F0' }
+                        ticks: { stepSize: 1, color: palette.text },
+                        grid: { color: palette.grid }
                     }
                 },
                 plugins: {
-                    legend: { display: true, position: 'top' }
+                    legend: { display: true, position: 'top', labels: { color: palette.text } }
                 }
             }
         });
@@ -400,14 +419,14 @@ document.addEventListener('DOMContentLoaded', function() {
     const statusCtx = document.getElementById('statusChart');
     if (statusCtx) {
         const statusCounts = @json($statusTodayCounts);
-        new Chart(statusCtx, {
+        statusChart = new Chart(statusCtx, {
             type: 'doughnut',
             data: {
                 labels: Object.keys(statusCounts),
                 datasets: [{
                     data: Object.values(statusCounts),
                     backgroundColor: ['#16A34A', '#D97706', '#0284C7', '#64748B', '#DC2626'],
-                    borderColor: '#FFFFFF',
+                    borderColor: palette.surface,
                     borderWidth: 2
                 }]
             },
@@ -416,7 +435,7 @@ document.addEventListener('DOMContentLoaded', function() {
                 maintainAspectRatio: false,
                 cutout: '64%',
                 plugins: {
-                    legend: { position: 'bottom', labels: { usePointStyle: true, padding: 14 } }
+                    legend: { position: 'bottom', labels: { usePointStyle: true, padding: 14, color: palette.text } }
                 }
             }
         });
@@ -427,7 +446,7 @@ document.addEventListener('DOMContentLoaded', function() {
         const hadir = {{ ($statusTodayCounts['Hadir'] ?? 0) + ($statusTodayCounts['Terlambat'] ?? 0) }};
         const totalFiltered = {{ $kelasStats['total_murid'] }};
         const tidakHadir = Math.max(totalFiltered - hadir, 0);
-        new Chart(perbandinganCtx, {
+        perbandinganChart = new Chart(perbandinganCtx, {
             type: 'bar',
             data: {
                 labels: ['Hadir & Terlambat', 'Tidak Hadir / Belum Absen'],
@@ -444,16 +463,46 @@ document.addEventListener('DOMContentLoaded', function() {
                 maintainAspectRatio: false,
                 plugins: { legend: { display: false } },
                 scales: {
-                    x: { grid: { display: false } },
+                    x: {
+                        grid: { display: false },
+                        ticks: { color: palette.text }
+                    },
                     y: {
                         beginAtZero: true,
-                        ticks: { stepSize: 1 },
-                        grid: { color: '#E2E8F0' }
+                        ticks: { stepSize: 1, color: palette.text },
+                        grid: { color: palette.grid }
                     }
                 }
             }
         });
     }
+
+    window.addEventListener('ea-theme-change', function() {
+        palette = getChartPalette();
+        Chart.defaults.color = palette.text;
+
+        if (trendChart) {
+            trendChart.data.datasets[0].borderColor = palette.lineStroke;
+            trendChart.data.datasets[0].backgroundColor = palette.lineArea;
+            trendChart.data.datasets[0].pointBackgroundColor = palette.lineStroke;
+            trendChart.options.scales.x.ticks.color = palette.text;
+            trendChart.options.scales.y.ticks.color = palette.text;
+            trendChart.options.scales.y.grid.color = palette.grid;
+            trendChart.options.plugins.legend.labels.color = palette.text;
+            trendChart.update('none');
+        }
+        if (statusChart) {
+            statusChart.data.datasets[0].borderColor = palette.surface;
+            statusChart.options.plugins.legend.labels.color = palette.text;
+            statusChart.update('none');
+        }
+        if (perbandinganChart) {
+            perbandinganChart.options.scales.x.ticks.color = palette.text;
+            perbandinganChart.options.scales.y.ticks.color = palette.text;
+            perbandinganChart.options.scales.y.grid.color = palette.grid;
+            perbandinganChart.update('none');
+        }
+    });
 });
 </script>
 @endpush

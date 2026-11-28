@@ -6,6 +6,7 @@
     @stack('styles')
 </head>
 <body>
+    <div id="eaTopLoader" class="ea-top-loader" aria-hidden="true"></div>
     <a href="#main-content" class="ea-skip-link">Lewati ke konten utama</a>
 
     @php
@@ -28,43 +29,43 @@
 
             <nav class="ea-sidebar-nav">
                 <div class="ea-nav-label">Ringkasan</div>
-                <a class="ea-nav-link {{ request()->routeIs('admin.dashboard') ? 'active' : '' }}" href="{{ route('admin.dashboard') }}">
+                <a class="ea-nav-link {{ request()->routeIs('admin.dashboard') ? 'active' : '' }}" href="{{ route('admin.dashboard') }}" @if(request()->routeIs('admin.dashboard')) aria-current="page" @endif>
                     <i class="fas fa-chart-pie" aria-hidden="true"></i>
                     <span>Dashboard</span>
                 </a>
 
                 <div class="ea-nav-label">Data Master</div>
-                <a class="ea-nav-link {{ request()->routeIs('admin.kelas.*') ? 'active' : '' }}" href="{{ route('admin.kelas.index') }}">
+                <a class="ea-nav-link {{ request()->routeIs('admin.kelas.*') ? 'active' : '' }}" href="{{ route('admin.kelas.index') }}" @if(request()->routeIs('admin.kelas.*')) aria-current="page" @endif>
                     <i class="fas fa-school" aria-hidden="true"></i>
                     <span>Manajemen Kelas</span>
                 </a>
-                <a class="ea-nav-link {{ request()->routeIs('admin.guru.*') ? 'active' : '' }}" href="{{ route('admin.guru.index') }}">
+                <a class="ea-nav-link {{ request()->routeIs('admin.guru.*') ? 'active' : '' }}" href="{{ route('admin.guru.index') }}" @if(request()->routeIs('admin.guru.*')) aria-current="page" @endif>
                     <i class="fas fa-chalkboard-teacher" aria-hidden="true"></i>
                     <span>Manajemen Guru</span>
                 </a>
-                <a class="ea-nav-link {{ request()->routeIs('admin.murid.*') ? 'active' : '' }}" href="{{ route('admin.murid.index') }}">
+                <a class="ea-nav-link {{ request()->routeIs('admin.murid.*') ? 'active' : '' }}" href="{{ route('admin.murid.index') }}" @if(request()->routeIs('admin.murid.*')) aria-current="page" @endif>
                     <i class="fas fa-user-graduate" aria-hidden="true"></i>
                     <span>Manajemen Murid</span>
                 </a>
-                <a class="ea-nav-link {{ request()->routeIs('admin.users.*') ? 'active' : '' }}" href="{{ route('admin.users.index') }}">
+                <a class="ea-nav-link {{ request()->routeIs('admin.users.*') ? 'active' : '' }}" href="{{ route('admin.users.index') }}" @if(request()->routeIs('admin.users.*')) aria-current="page" @endif>
                     <i class="fas fa-users-cog" aria-hidden="true"></i>
                     <span>Manajemen User</span>
                 </a>
 
                 <div class="ea-nav-label">Akademik &amp; Laporan</div>
-                <a class="ea-nav-link {{ request()->routeIs('admin.assignments.*') ? 'active' : '' }}" href="{{ route('admin.assignments.index') }}">
+                <a class="ea-nav-link {{ request()->routeIs('admin.assignments.*') ? 'active' : '' }}" href="{{ route('admin.assignments.index') }}" @if(request()->routeIs('admin.assignments.*')) aria-current="page" @endif>
                     <i class="fas fa-tasks" aria-hidden="true"></i>
                     <span>Penugasan Guru</span>
                 </a>
-                <a class="ea-nav-link {{ request()->routeIs('admin.tahun-ajaran.*') ? 'active' : '' }}" href="{{ route('admin.tahun-ajaran.index') }}">
+                <a class="ea-nav-link {{ request()->routeIs('admin.tahun-ajaran.*') ? 'active' : '' }}" href="{{ route('admin.tahun-ajaran.index') }}" @if(request()->routeIs('admin.tahun-ajaran.*')) aria-current="page" @endif>
                     <i class="fas fa-calendar-alt" aria-hidden="true"></i>
                     <span>Tahun Ajaran</span>
                 </a>
-                <a class="ea-nav-link {{ request()->routeIs('admin.laporan.*') ? 'active' : '' }}" href="{{ route('admin.laporan.index') }}">
+                <a class="ea-nav-link {{ request()->routeIs('admin.laporan.*') ? 'active' : '' }}" href="{{ route('admin.laporan.index') }}" @if(request()->routeIs('admin.laporan.*')) aria-current="page" @endif>
                     <i class="fas fa-chart-line" aria-hidden="true"></i>
                     <span>Laporan Absensi</span>
                 </a>
-                <a class="ea-nav-link {{ request()->routeIs('admin.excel.cleaner') ? 'active' : '' }}" href="{{ route('admin.excel.cleaner') }}">
+                <a class="ea-nav-link {{ request()->routeIs('admin.excel.cleaner') ? 'active' : '' }}" href="{{ route('admin.excel.cleaner') }}" @if(request()->routeIs('admin.excel.cleaner')) aria-current="page" @endif>
                     <i class="fas fa-broom" aria-hidden="true"></i>
                     <span>Excel Cleaner</span>
                 </a>
@@ -113,11 +114,12 @@
                     </div>
                 </div>
 
-                <div class="d-flex align-items-center gap-3">
+                <div class="d-flex align-items-center gap-2 gap-sm-3">
                     <span class="d-none d-md-inline-flex align-items-center gap-2 text-muted small">
                         <i class="far fa-calendar-alt" aria-hidden="true"></i>
                         <span>{{ \Carbon\Carbon::now('Asia/Jakarta')->isoFormat('dddd, D MMMM Y') }}</span>
                     </span>
+                    @include('partials.theme-toggle')
                     @auth('admin')
                     <form method="POST" action="{{ route('logout') }}" class="d-none d-sm-inline">
                         @csrf
@@ -138,77 +140,7 @@
     <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
     <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1"></script>
-    <script>
-        document.addEventListener('DOMContentLoaded', function() {
-            const mobileToggle = document.getElementById('mobileToggle');
-            const sidebar = document.getElementById('sidebar');
-            const backdrop = document.getElementById('sidebarBackdrop');
-
-            function setSidebarOpen(open) {
-                if (!sidebar || !backdrop || !mobileToggle) return;
-                sidebar.classList.toggle('show', open);
-                backdrop.classList.toggle('show', open);
-                mobileToggle.setAttribute('aria-expanded', open ? 'true' : 'false');
-            }
-
-            if (mobileToggle) {
-                mobileToggle.addEventListener('click', function() {
-                    setSidebarOpen(!sidebar.classList.contains('show'));
-                });
-            }
-
-            if (backdrop) {
-                backdrop.addEventListener('click', function() {
-                    setSidebarOpen(false);
-                });
-            }
-
-            document.addEventListener('keydown', function(e) {
-                if (e.key === 'Escape' && sidebar && sidebar.classList.contains('show')) {
-                    setSidebarOpen(false);
-                }
-            });
-
-            document.querySelectorAll('.alert-auto-dismiss').forEach(function(alertEl) {
-                setTimeout(function() {
-                    if (document.body.contains(alertEl)) {
-                        bootstrap.Alert.getOrCreateInstance(alertEl).close();
-                    }
-                }, 5000);
-            });
-
-            document.addEventListener('submit', function(e) {
-                const form = e.target;
-                if (!form || !form.matches('form[data-confirm]') || form.dataset.confirmed === 'true') {
-                    return;
-                }
-                e.preventDefault();
-                const message = form.dataset.confirm || 'Lanjutkan tindakan ini?';
-                if (typeof Swal === 'undefined') {
-                    if (window.confirm(message)) {
-                        form.dataset.confirmed = 'true';
-                        form.submit();
-                    }
-                    return;
-                }
-                Swal.fire({
-                    title: form.dataset.confirmTitle || 'Konfirmasi',
-                    text: message,
-                    icon: form.dataset.confirmIcon || 'warning',
-                    showCancelButton: true,
-                    confirmButtonColor: '#DC2626',
-                    cancelButtonColor: '#64748B',
-                    confirmButtonText: form.dataset.confirmButton || 'Ya, hapus',
-                    cancelButtonText: 'Batal'
-                }).then(function(result) {
-                    if (result.isConfirmed) {
-                        form.dataset.confirmed = 'true';
-                        form.submit();
-                    }
-                });
-            });
-        });
-    </script>
+    @include('partials.app-scripts')
     @stack('scripts')
 </body>
 </html>

@@ -5,6 +5,7 @@
     <title>Masuk — e-Absen Sebelas</title>
     <style>
         .ea-auth-wrapper {
+            position: relative;
             min-height: 100vh;
             background:
                 radial-gradient(circle at 15% 15%, rgba(37, 99, 235, 0.10), transparent 45%),
@@ -83,7 +84,11 @@
     </style>
 </head>
 <body>
+    <div id="eaTopLoader" class="ea-top-loader" aria-hidden="true"></div>
     <main class="ea-auth-wrapper">
+        <div class="position-absolute top-0 end-0 p-3" style="z-index: 20;">
+            @include('partials.theme-toggle')
+        </div>
         <div class="ea-auth-card fade-in">
             <div class="row g-0">
                 <div class="col-md-5 ea-auth-aside">
@@ -149,7 +154,7 @@
                         <div class="mb-3">
                             <label for="nip" class="form-label">NIP / NIS</label>
                             <div class="input-group">
-                                <span class="input-group-text bg-light text-muted border-end-0">
+                                <span class="input-group-text bg-body-tertiary text-muted border-end-0">
                                     <i class="fas fa-id-card" aria-hidden="true"></i>
                                 </span>
                                 <input
@@ -172,7 +177,7 @@
                         <div class="mb-3">
                             <label for="password" class="form-label">Password</label>
                             <div class="input-group">
-                                <span class="input-group-text bg-light text-muted border-end-0">
+                                <span class="input-group-text bg-body-tertiary text-muted border-end-0">
                                     <i class="fas fa-key" aria-hidden="true"></i>
                                 </span>
                                 <input
@@ -209,7 +214,7 @@
                         </div>
 
                         <div class="d-grid">
-                            <button type="submit" class="btn btn-primary py-2">
+                            <button type="submit" class="btn btn-primary py-2" data-loading-text="Memverifikasi...">
                                 <i class="fas fa-sign-in-alt me-2" aria-hidden="true"></i>Masuk Sekarang
                             </button>
                         </div>
@@ -246,5 +251,6 @@
             }
         });
     </script>
+    @include('partials.app-scripts')
 </body>
 </html>

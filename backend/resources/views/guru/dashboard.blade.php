@@ -168,7 +168,7 @@
                                     <td colspan="5">
                                         <div class="ea-empty-state">
                                             <div class="ea-empty-state-icon"><i class="fas fa-users" aria-hidden="true"></i></div>
-                                            <div class="fw-semibold text-dark mb-1">Belum ada data siswa</div>
+                                            <div class="fw-semibold text-body mb-1">Belum ada data siswa</div>
                                             <p class="small mb-0">Belum ada siswa aktif pada kelas ini.</p>
                                         </div>
                                     </td>
@@ -185,7 +185,7 @@
                 <div class="ea-empty-state-icon">
                     <i class="fas fa-chalkboard-teacher" aria-hidden="true"></i>
                 </div>
-                <h3 class="h6 fw-bold text-dark mb-1">Belum Ada Kelas yang Ditugaskan</h3>
+                <h3 class="h6 fw-bold text-body mb-1">Belum Ada Kelas yang Ditugaskan</h3>
                 <p class="small mb-0">Anda belum ditugaskan sebagai wali kelas atau guru mapel. Hubungi administrator untuk penugasan kelas.</p>
             </div>
         </div>
