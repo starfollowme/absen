@@ -89,6 +89,14 @@ class Kelas extends Model
     {
         return $this->hasMany(WaliKelasAssignment::class, 'kelas_id');
     }
+
+    /**
+     * Relasi ke GuruMapelAssignment
+     */
+    public function guruMapelAssignments(): HasMany
+    {
+        return $this->hasMany(GuruMapelAssignment::class, 'kelas_id');
+    }
     
     /**
      * Relasi ke WaliKelasAssignment yang aktif

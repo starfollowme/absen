@@ -120,7 +120,7 @@
                         <tbody>
                             @foreach($recentAttendance as $attendance)
                                 <tr>
-                                    <td class="ea-tabular">{{ \Carbon\Carbon::parse($attendance->tanggal)->format('d/m/Y') }}</td>
+                                    <td class="ea-tabular">{{ \Carbon\Carbon::parse($attendance->tanggal, 'Asia/Jakarta')->format('d/m/Y') }}</td>
                                     <td class="fw-semibold">{{ $attendance->murid->nama }}</td>
                                     <td>
                                         @php
@@ -136,7 +136,7 @@
                                         <span class="badge {{ $badgeClass }}">{{ $attendance->status }}</span>
                                     </td>
                                     <td class="ea-tabular text-muted">
-                                        {{ $attendance->waktu_absen ? \Carbon\Carbon::parse($attendance->waktu_absen)->format('H:i') : '-' }}
+                                        {{ \App\Models\Absensi::formatWibTime($attendance->waktu_absen ?: $attendance->jam_datang, 'H:i') ?? '-' }}
                                     </td>
                                     <td class="text-muted">
                                         {{ $attendance->keterangan ? Str::limit($attendance->keterangan, 40) : '-' }}
@@ -171,7 +171,7 @@
                     </a>
                 </div>
                 <div class="col-md-4">
-                    <a href="{{ route('walikelas.kelas.export-attendance') }}?tanggal_mulai={{ \Carbon\Carbon::now()->startOfMonth()->format('Y-m-d') }}&tanggal_akhir={{ \Carbon\Carbon::now()->endOfMonth()->format('Y-m-d') }}" class="btn btn-success w-100">
+                    <a href="{{ route('walikelas.kelas.export-attendance') }}?tanggal_mulai={{ \Carbon\Carbon::now('Asia/Jakarta')->startOfMonth()->format('Y-m-d') }}&tanggal_akhir={{ \Carbon\Carbon::now('Asia/Jakarta')->endOfMonth()->format('Y-m-d') }}" class="btn btn-success w-100">
                         <i class="fas fa-file-excel me-1" aria-hidden="true"></i> Export Bulan Ini
                     </a>
                 </div>

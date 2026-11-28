@@ -9,7 +9,7 @@
                 <h2 class="ea-page-title">Laporan Absensi</h2>
                 <p class="ea-page-subtitle">Pantau riwayat kehadiran siswa dan ekspor ke format Excel</p>
             </div>
-            <a href="{{ route('admin.laporan.export', ['tanggal_mulai' => $tanggalMulai, 'tanggal_akhir' => $tanggalAkhir, 'kelas' => request('kelas')]) }}"
+            <a href="{{ route('admin.laporan.export', ['tanggal_mulai' => $tanggalMulai, 'tanggal_akhir' => $tanggalAkhir, 'kelas' => request('kelas'), 'tahun_ajaran_id' => request()->has('tahun_ajaran_id') ? (request('tahun_ajaran_id') ?? '') : $tahunAjaranId]) }}"
                class="btn btn-success">
                 <i class="fas fa-file-excel me-2" aria-hidden="true"></i>Export ke Excel
             </a>
@@ -24,15 +24,26 @@
             </div>
             <div class="card-body">
                 <form method="GET" action="{{ route('admin.laporan.index') }}" class="row g-3 align-items-end">
-                    <div class="col-md-3">
+                    <div class="col-md-2">
                         <label for="tanggal_mulai" class="form-label">Tanggal Mulai</label>
                         <input type="date" class="form-control" id="tanggal_mulai" name="tanggal_mulai" value="{{ $tanggalMulai }}">
                     </div>
-                    <div class="col-md-3">
+                    <div class="col-md-2">
                         <label for="tanggal_akhir" class="form-label">Tanggal Akhir</label>
                         <input type="date" class="form-control" id="tanggal_akhir" name="tanggal_akhir" value="{{ $tanggalAkhir }}">
                     </div>
-                    <div class="col-md-4">
+                    <div class="col-md-3">
+                        <label for="tahun_ajaran_id" class="form-label">Tahun Ajaran</label>
+                        <select class="form-select" id="tahun_ajaran_id" name="tahun_ajaran_id">
+                            <option value="">Semua Tahun Ajaran</option>
+                            @foreach ($tahunAjaranList as $ta)
+                                <option value="{{ $ta->id }}" {{ (string) $tahunAjaranId === (string) $ta->id ? 'selected' : '' }}>
+                                    {{ $ta->nama_tahun }}{{ $ta->is_active ? ' (Aktif)' : '' }}
+                                </option>
+                            @endforeach
+                        </select>
+                    </div>
+                    <div class="col-md-3">
                         <label for="kelas" class="form-label">Kelas</label>
                         <select class="form-select" id="kelas" name="kelas">
                             <option value="">Semua Kelas</option>
@@ -75,9 +86,12 @@
                         </thead>
                         <tbody>
                             @forelse ($absensi as $item)
+                                @php
+                                    $waktu = \App\Models\Absensi::formatWibTime($item->waktu_absen ?: $item->jam_datang, 'H:i');
+                                @endphp
                                 <tr>
                                     <td class="text-nowrap">
-                                        {{ \Carbon\Carbon::parse($item->tanggal)->setTimezone('Asia/Jakarta')->isoFormat('ddd, D MMM Y') }}
+                                        {{ \Carbon\Carbon::parse($item->tanggal, 'Asia/Jakarta')->isoFormat('ddd, D MMM Y') }}
                                     </td>
                                     <td><code>{{ $item->nis }}</code></td>
                                     <td class="fw-semibold">{{ $item->nama_murid }}</td>
@@ -95,7 +109,7 @@
                                         <span class="badge {{ $badgeClass }}">{{ $item->status }}</span>
                                     </td>
                                     <td class="ea-tabular">
-                                        {{ $item->jam_datang ? \Carbon\Carbon::parse($item->jam_datang)->setTimezone('Asia/Jakarta')->format('H:i') . ' WIB' : '-' }}
+                                        {{ $waktu ? $waktu . ' WIB' : '-' }}
                                     </td>
                                     <td class="text-muted">{{ $item->keterangan ?: '-' }}</td>
                                 </tr>

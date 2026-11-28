@@ -2,22 +2,27 @@
 
 namespace App\Exports;
 
+use App\Models\Absensi;
 use Illuminate\Support\Facades\DB;
 use Maatwebsite\Excel\Concerns\FromCollection;
 use Maatwebsite\Excel\Concerns\WithHeadings;
-use Carbon\Carbon;
 
 class LaporanExport implements FromCollection, WithHeadings
 {
     protected $tanggalMulai;
+
     protected $tanggalAkhir;
+
     protected $kelasFilter;
 
-    public function __construct($tanggalMulai, $tanggalAkhir, $kelasFilter = null)
+    protected $tahunAjaranId;
+
+    public function __construct($tanggalMulai, $tanggalAkhir, $kelasFilter = null, $tahunAjaranId = null)
     {
         $this->tanggalMulai = $tanggalMulai;
         $this->tanggalAkhir = $tanggalAkhir;
         $this->kelasFilter = $kelasFilter;
+        $this->tahunAjaranId = $tahunAjaranId;
     }
 
     public function collection()
@@ -37,6 +42,10 @@ class LaporanExport implements FromCollection, WithHeadings
             )
             ->whereBetween('absensi.tanggal', [$this->tanggalMulai, $this->tanggalAkhir]);
 
+        if ($this->tahunAjaranId) {
+            $query->where('absensi.tahun_ajaran_id', $this->tahunAjaranId);
+        }
+
         // Add class filter if specified
         if ($this->kelasFilter) {
             $query->where('kelas.nama_kelas', $this->kelasFilter);
@@ -47,19 +56,19 @@ class LaporanExport implements FromCollection, WithHeadings
             ->orderBy('murid.nama', 'asc')
             ->get();
 
-        // Format the time data to WIB timezone
-        return $data->map(function($item) {
+        // Format the time data to WIB timezone without double +7h shift
+        return $data->map(function ($item) {
             $waktu = $item->waktu_absen ?: $item->jam_datang;
-            $waktuFormatted = $waktu ? Carbon::parse($waktu)->setTimezone('Asia/Jakarta')->format('H:i:s') . ' WIB' : '-';
-            
+            $waktuFormatted = Absensi::formatWibTime($waktu, 'H:i:s');
+
             return [
                 'tanggal' => $item->tanggal,
                 'nis' => $item->nis,
                 'nama_murid' => $item->nama_murid,
                 'nama_kelas' => $item->nama_kelas,
                 'status' => $item->status,
-                'jam_datang' => $waktuFormatted,
-                'keterangan' => $item->keterangan ?: '-'
+                'jam_datang' => $waktuFormatted ? $waktuFormatted.' WIB' : '-',
+                'keterangan' => $item->keterangan ?: '-',
             ];
         });
     }

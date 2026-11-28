@@ -106,8 +106,11 @@
                                     </thead>
                                     <tbody>
                                         @foreach($murid->absensi as $absen)
+                                            @php
+                                                $waktuAbsen = \App\Models\Absensi::formatWibTime($absen->waktu_absen ?: $absen->jam_datang, 'H:i');
+                                            @endphp
                                             <tr>
-                                                <td>{{ \Carbon\Carbon::parse($absen->tanggal)->setTimezone('Asia/Jakarta')->format('d M Y') }}</td>
+                                                <td>{{ \Carbon\Carbon::parse($absen->tanggal, 'Asia/Jakarta')->format('d M Y') }}</td>
                                                 <td>
                                                     @php
                                                         $badgeClass = match($absen->status) {
@@ -121,7 +124,7 @@
                                                     @endphp
                                                     <span class="badge bg-{{ $badgeClass }}">{{ $absen->status }}</span>
                                                 </td>
-                                                <td>{{ $absen->waktu_absen ? \Carbon\Carbon::parse($absen->waktu_absen)->setTimezone('Asia/Jakarta')->format('H:i') . ' WIB' : '-' }}</td>
+                                                <td>{{ $waktuAbsen ? $waktuAbsen . ' WIB' : '-' }}</td>
                                                 <td>{{ $absen->keterangan ?: '-' }}</td>
                                             </tr>
                                         @endforeach

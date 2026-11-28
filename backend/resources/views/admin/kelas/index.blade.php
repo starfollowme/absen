@@ -59,9 +59,6 @@
                 </div>
             </div>
             <div class="col-md-3 col-sm-6">
-                @php
-                    $tanpaWaliCount = $kelas->filter(fn($k) => !$k->getCurrentWaliKelas())->count();
-                @endphp
                 <div class="ea-stat-card d-flex align-items-center gap-3">
                     <div class="ea-stat-icon bg-warning-subtle text-warning">
                         <i class="fas fa-user-tie" aria-hidden="true"></i>
@@ -94,9 +91,6 @@
                         <label for="jurusan" class="form-label">Jurusan</label>
                         <select id="jurusan" name="jurusan" onchange="this.form.submit()" class="form-select">
                             <option value="">Semua Jurusan</option>
-                            @php
-                                $jurusanList = $kelas->pluck('jurusan')->filter()->unique()->sort();
-                            @endphp
                             @foreach ($jurusanList as $jurusan)
                                 <option value="{{ $jurusan }}" {{ request('jurusan') == $jurusan ? 'selected' : '' }}>
                                     {{ $jurusan }}
@@ -161,7 +155,9 @@
                                         @endif
                                     </td>
                                     <td>
-                                        @php $currentWaliKelas = $k->getCurrentWaliKelas(); @endphp
+                                        @php
+                                            $currentWaliKelas = $k->activeWaliKelasAssignment->first()?->guru;
+                                        @endphp
                                         @if($currentWaliKelas)
                                             {{ $currentWaliKelas->nama ?? $currentWaliKelas->name }}
                                         @else

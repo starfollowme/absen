@@ -2,11 +2,11 @@
 
 namespace Database\Seeders;
 
+use App\Models\Guru;
+use App\Models\Kelas;
+use App\Models\TahunAjaran;
+use App\Models\WaliKelasAssignment;
 use Illuminate\Database\Seeder;
-use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Hash;
-use App\Models\User;
-use App\Models\Role;
 
 class WalikelasSeeder extends Seeder
 {
@@ -15,33 +15,64 @@ class WalikelasSeeder extends Seeder
      */
     public function run(): void
     {
-        // Use existing user from UserSeeder (Guru B - Walikelas)
-        $user = User::where('nip', '198712152010122003')->first();
-        
-        if (!$user) {
-            echo "User dengan NIP 198712152010122003 tidak ditemukan!\n";
+        $activeYear = TahunAjaran::getActive();
+        if (! $activeYear) {
+            $this->command?->warn('Tidak ada tahun ajaran aktif, lewati WalikelasSeeder.');
+
             return;
         }
 
-        // Assign walikelas role to the user
-        $walikelasRole = Role::where('role_name', 'walikelas')->first();
-        if ($walikelasRole && !$user->roles->contains($walikelasRole->id)) {
-            $user->roles()->attach($walikelasRole->id);
+        $guru = Guru::where('is_wali_kelas', true)->orderBy('id')->first()
+            ?? Guru::orderBy('id')->first();
+        if (! $guru) {
+            $this->command?->warn('Data guru tidak ditemukan, lewati WalikelasSeeder.');
+
+            return;
         }
 
-        // Assign user as wali kelas to an existing class
-        $kelas = DB::table('kelas')->where('nama_kelas', 'XII RPL 1')->first();
-        if ($kelas) {
-            DB::table('kelas')->where('id', $kelas->id)->update([
-                'wali_kelas_id' => $user->id,
-                'updated_at' => now(),
+        $kelas = Kelas::where('nama_kelas', '12 RPL 1')
+            ->where('tahun_ajaran_id', $activeYear->id)
+            ->where('is_hibernated', false)
+            ->first();
+        if (! $kelas) {
+            $this->command?->warn('Kelas aktif 12 RPL 1 tidak ditemukan, lewati WalikelasSeeder.');
+
+            return;
+        }
+
+        $existingActive = WaliKelasAssignment::where('kelas_id', $kelas->id)
+            ->where('tahun_ajaran_id', $activeYear->id)
+            ->active()
+            ->first();
+
+        if ($existingActive) {
+            $this->command?->info("Kelas {$kelas->nama_kelas} sudah memiliki wali kelas aktif.");
+
+            return;
+        }
+
+        $existingForGuru = WaliKelasAssignment::where('guru_id', $guru->id)
+            ->where('kelas_id', $kelas->id)
+            ->where('tahun_ajaran_id', $activeYear->id)
+            ->first();
+
+        if ($existingForGuru) {
+            $existingForGuru->reactivate('Direaktivasi oleh WalikelasSeeder');
+        } else {
+            WaliKelasAssignment::create([
+                'guru_id' => $guru->id,
+                'kelas_id' => $kelas->id,
+                'tahun_ajaran_id' => $activeYear->id,
+                'is_active' => true,
+                'is_hibernated' => false,
+                'notes' => 'Assigned by WalikelasSeeder',
             ]);
         }
 
-        echo "Walikelas assignment completed!\n";
-        echo "User: {$user->name}\n";
-        echo "NIP: {$user->nip}\n";
-        echo "Password: password\n";
-        echo "Class: XII RPL 1\n";
+        if (! $guru->is_wali_kelas) {
+            $guru->update(['is_wali_kelas' => true]);
+        }
+
+        $this->command?->info("Walikelas assignment selesai: {$guru->nama} -> {$kelas->nama_kelas} ({$activeYear->nama_tahun}).");
     }
 }

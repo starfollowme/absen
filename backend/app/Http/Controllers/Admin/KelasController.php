@@ -3,14 +3,15 @@
 namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
+use App\Models\Guru;
 use App\Models\Kelas;
 use App\Models\Murid;
-use App\Models\Guru;
 use App\Models\TahunAjaran;
+use App\Models\WaliKelasAssignment;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Validation\Rule;
-use Maatwebsite\Excel\Facades\Excel;
 use PhpOffice\PhpSpreadsheet\Spreadsheet;
 use PhpOffice\PhpSpreadsheet\Writer\Xlsx;
 
@@ -21,45 +22,70 @@ class KelasController extends Controller
      */
     public function index(Request $request)
     {
-        $query = Kelas::with(['murid', 'waliKelasAssignments.guru', 'tahunAjaran']);
-        
+        $currentAcademicYear = TahunAjaran::getActive();
+
+        $query = Kelas::with([
+            'murid',
+            'waliKelasAssignments.guru',
+            'activeWaliKelasAssignment' => function ($q) use ($currentAcademicYear) {
+                $q->when($currentAcademicYear, fn ($sub) => $sub->where('tahun_ajaran_id', $currentAcademicYear->id))
+                    ->with('guru');
+            },
+            'tahunAjaran',
+        ]);
+
         // Search berdasarkan nama kelas
         if ($request->filled('search')) {
             $search = $request->search;
-            $query->where(function($q) use ($search) {
+            $query->where(function ($q) use ($search) {
                 $q->where('nama_kelas', 'like', "%{$search}%")
-                  ->orWhere('jurusan', 'like', "%{$search}%")
-                  ->orWhere('tingkat', 'like', "%{$search}%");
+                    ->orWhere('jurusan', 'like', "%{$search}%")
+                    ->orWhere('tingkat', 'like', "%{$search}%");
             });
         }
-        
+
         // Filter berdasarkan tingkat
         if ($request->filled('tingkat')) {
             $query->where('tingkat', $request->tingkat);
         }
-        
+
         // Filter berdasarkan jurusan
         if ($request->filled('jurusan')) {
             $query->where('jurusan', $request->jurusan);
         }
-        
+
         // Filter berdasarkan tahun ajaran
-        $currentAcademicYear = TahunAjaran::getActive();
         if ($currentAcademicYear) {
             $query->where('tahun_ajaran_id', $currentAcademicYear->id);
         }
-        
+
+        $tanpaWaliCount = (clone $query)
+            ->whereDoesntHave('activeWaliKelasAssignment', function ($q) use ($currentAcademicYear) {
+                $q->when($currentAcademicYear, fn ($sub) => $sub->where('tahun_ajaran_id', $currentAcademicYear->id));
+            })
+            ->count();
+
         $kelas = $query->orderBy('nama_kelas')->paginate(10);
-        
+
         // Preserve query parameters for pagination
         $kelas->appends($request->query());
-        
-        // Get available tingkat for filter dropdown
+
+        // Get available tingkat and jurusan for filter dropdowns
         $tingkatList = Kelas::query()
             ->when($currentAcademicYear, fn ($q) => $q->where('tahun_ajaran_id', $currentAcademicYear->id))
             ->distinct()->pluck('tingkat')->filter()->sort();
-        
-        return view('admin.kelas.index', compact('kelas', 'tingkatList'));
+
+        $jurusanList = Kelas::query()
+            ->when($currentAcademicYear, fn ($q) => $q->where('tahun_ajaran_id', $currentAcademicYear->id))
+            ->whereNotNull('jurusan')
+            ->where('jurusan', '!=', '')
+            ->distinct()
+            ->pluck('jurusan')
+            ->filter()
+            ->sort()
+            ->values();
+
+        return view('admin.kelas.index', compact('kelas', 'tingkatList', 'jurusanList', 'tanpaWaliCount'));
     }
 
     /**
@@ -129,23 +155,32 @@ class KelasController extends Controller
 
         $kelas = Kelas::create($validated);
 
-        // If a wali kelas is selected, create the assignment
-        if (!empty($waliId) && $currentAcademicYear) {
-            try {
-                \App\Models\WaliKelasAssignment::create([
-                    'guru_id' => $waliId,
-                    'kelas_id' => $kelas->id,
-                    'tahun_ajaran_id' => $currentAcademicYear->id,
-                    'is_active' => true,
-                    'is_hibernated' => false,
-                ]);
-            } catch (\Exception $e) {
-                // Log the error but don't fail the creation
-                \Log::warning('Failed to create wali kelas assignment: ' . $e->getMessage());
+        $warning = null;
+        if (! empty($waliId)) {
+            if (! $currentAcademicYear) {
+                $warning = 'Kelas berhasil dibuat, namun wali kelas tidak dapat ditugaskan karena tidak ada tahun ajaran aktif.';
+            } else {
+                try {
+                    WaliKelasAssignment::create([
+                        'guru_id' => (int) $waliId,
+                        'kelas_id' => $kelas->id,
+                        'tahun_ajaran_id' => $currentAcademicYear->id,
+                        'is_active' => true,
+                        'is_hibernated' => false,
+                    ]);
+                } catch (\Throwable $e) {
+                    Log::warning('Failed to create wali kelas assignment: '.$e->getMessage());
+                    $warning = 'Kelas berhasil dibuat, namun wali kelas gagal ditugaskan: '.$e->getMessage();
+                }
             }
         }
 
-        return redirect()->route('admin.kelas.index')->with('success', 'Kelas berhasil dibuat');
+        $redirect = redirect()->route('admin.kelas.index')->with('success', 'Kelas berhasil dibuat');
+        if ($warning) {
+            $redirect->with('warning', $warning);
+        }
+
+        return $redirect;
     }
 
     /**
@@ -155,10 +190,10 @@ class KelasController extends Controller
     {
         // Ambil daftar guru (semua guru bisa jadi wali kelas)
         $availableTeachers = Guru::orderBy('nama')->get();
-        
+
         // Get current wali kelas assignment
         $currentWaliKelas = $kelas->getCurrentWaliKelas();
-        
+
         return view('admin.kelas.edit', compact('kelas', 'availableTeachers', 'currentWaliKelas'));
     }
 
@@ -193,44 +228,70 @@ class KelasController extends Controller
 
         $kelas->update($validated);
 
+        $warning = null;
+
         // Handle wali kelas assignment
         if ($targetYearId) {
-            // Check if there's an existing assignment
-            $existingAssignment = $kelas->activeWaliKelasAssignment()
+            $activeAssignments = WaliKelasAssignment::where('kelas_id', $kelas->id)
                 ->where('tahun_ajaran_id', $targetYearId)
-                ->first();
-                
-            if (!empty($waliId)) {
-                // If there's a new wali kelas selected
-                if ($existingAssignment) {
-                    // Update existing assignment
-                    $existingAssignment->update([
-                        'guru_id' => $waliId
-                    ]);
+                ->active()
+                ->get();
+
+            if (! empty($waliId)) {
+                $alreadyActive = $activeAssignments->firstWhere('guru_id', (int) $waliId);
+                if ($alreadyActive) {
+                    WaliKelasAssignment::where('kelas_id', $kelas->id)
+                        ->where('tahun_ajaran_id', $targetYearId)
+                        ->where('guru_id', '!=', (int) $waliId)
+                        ->active()
+                        ->delete();
                 } else {
-                    // Create new assignment
                     try {
-                        \App\Models\WaliKelasAssignment::create([
-                            'guru_id' => $waliId,
-                            'kelas_id' => $kelas->id,
-                            'tahun_ajaran_id' => $targetYearId,
-                            'is_active' => true,
-                            'is_hibernated' => false,
-                        ]);
-                    } catch (\Exception $e) {
-                        // Log the error but don't fail the update
-                        \Log::warning('Failed to create wali kelas assignment: ' . $e->getMessage());
+                        DB::transaction(function () use ($kelas, $targetYearId, $waliId) {
+                            $existingForTarget = WaliKelasAssignment::where('guru_id', (int) $waliId)
+                                ->where('kelas_id', $kelas->id)
+                                ->where('tahun_ajaran_id', $targetYearId)
+                                ->first();
+
+                            if ($existingForTarget) {
+                                $existingForTarget->reactivate('Diaktifkan melalui edit kelas');
+                            } else {
+                                WaliKelasAssignment::create([
+                                    'guru_id' => (int) $waliId,
+                                    'kelas_id' => $kelas->id,
+                                    'tahun_ajaran_id' => $targetYearId,
+                                    'is_active' => true,
+                                    'is_hibernated' => false,
+                                ]);
+                            }
+
+                            WaliKelasAssignment::where('kelas_id', $kelas->id)
+                                ->where('tahun_ajaran_id', $targetYearId)
+                                ->where('guru_id', '!=', (int) $waliId)
+                                ->active()
+                                ->delete();
+                        });
+                    } catch (\Throwable $e) {
+                        Log::warning('Failed to update wali kelas assignment: '.$e->getMessage());
+                        $warning = 'Kelas berhasil diperbarui, namun wali kelas gagal ditugaskan: '.$e->getMessage();
                     }
                 }
             } else {
-                // If no wali kelas selected, remove existing assignment
-                if ($existingAssignment) {
-                    $existingAssignment->delete();
-                }
+                WaliKelasAssignment::where('kelas_id', $kelas->id)
+                    ->where('tahun_ajaran_id', $targetYearId)
+                    ->active()
+                    ->delete();
             }
+        } elseif (! empty($waliId)) {
+            $warning = 'Kelas berhasil diperbarui, namun wali kelas tidak dapat ditugaskan karena tidak ada tahun ajaran aktif.';
         }
 
-        return redirect()->route('admin.kelas.index')->with('success', 'Kelas berhasil diperbarui');
+        $redirect = redirect()->route('admin.kelas.index')->with('success', 'Kelas berhasil diperbarui');
+        if ($warning) {
+            $redirect->with('warning', $warning);
+        }
+
+        return $redirect;
     }
 
     /**
@@ -243,10 +304,12 @@ class KelasController extends Controller
             return back()->with('error', 'Tidak dapat menghapus kelas yang masih memiliki murid.');
         }
 
-        // Delete any wali kelas assignments for this class
-        $kelas->waliKelasAssignments()->delete();
-        
-        $kelas->delete();
+        DB::transaction(function () use ($kelas) {
+            $kelas->waliKelasAssignments()->delete();
+            $kelas->guruMapelAssignments()->delete();
+            $kelas->delete();
+        });
+
         return redirect()->route('admin.kelas.index')->with('success', 'Kelas berhasil dihapus');
     }
 
@@ -285,46 +348,53 @@ class KelasController extends Controller
      */
     public function export(Request $request)
     {
-        $query = Kelas::with(['murid', 'waliKelasAssignments.guru', 'tahunAjaran']);
-        
+        $currentAcademicYear = TahunAjaran::getActive();
+
+        $query = Kelas::with([
+            'murid',
+            'activeWaliKelasAssignment' => function ($q) use ($currentAcademicYear) {
+                $q->when($currentAcademicYear, fn ($sub) => $sub->where('tahun_ajaran_id', $currentAcademicYear->id))
+                    ->with('guru');
+            },
+            'tahunAjaran',
+        ]);
+
         // Apply same filters as index
         if ($request->filled('search')) {
             $search = $request->search;
-            $query->where(function($q) use ($search) {
+            $query->where(function ($q) use ($search) {
                 $q->where('nama_kelas', 'like', "%{$search}%")
-                  ->orWhere('jurusan', 'like', "%{$search}%")
-                  ->orWhere('tingkat', 'like', "%{$search}%");
+                    ->orWhere('jurusan', 'like', "%{$search}%")
+                    ->orWhere('tingkat', 'like', "%{$search}%");
             });
         }
-        
+
         if ($request->filled('tingkat')) {
             $query->where('tingkat', $request->tingkat);
         }
-        
+
         if ($request->filled('jurusan')) {
             $query->where('jurusan', $request->jurusan);
         }
-        
+
         // Filter by active academic year
-        $currentAcademicYear = TahunAjaran::getActive();
         if ($currentAcademicYear) {
             $query->where('tahun_ajaran_id', $currentAcademicYear->id);
         }
-        
+
         $kelas = $query->orderBy('nama_kelas')->get();
-        
+
         $spreadsheet = new Spreadsheet();
         $sheet = $spreadsheet->getActiveSheet();
-        
+
         // Set headers
         $headers = ['No', 'Nama Kelas', 'Tingkat', 'Jurusan', 'Wali Kelas', 'Jumlah Murid', 'Tahun Ajaran'];
         $sheet->fromArray($headers, null, 'A1');
-        
+
         // Add data
         $row = 2;
         foreach ($kelas as $index => $k) {
-            // Get current wali kelas using the new system
-            $currentWaliKelas = $k->getCurrentWaliKelas();
+            $currentWaliKelas = $k->activeWaliKelasAssignment->first()?->guru;
             
             $sheet->setCellValue('A' . $row, $index + 1);
             $sheet->setCellValue('B' . $row, $k->nama_kelas);

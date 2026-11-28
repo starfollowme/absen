@@ -134,16 +134,16 @@ class GuruController extends Controller
     {
         try {
             DB::transaction(function () use ($guru) {
-                // Hapus semua penugasan walikelas
+                $guru->tokens()->delete();
                 $guru->waliKelasAssignments()->delete();
-                // Hapus guru
+                $guru->guruMapelAssignments()->delete();
                 $guru->delete();
             });
-            
+
             return redirect()->route('admin.guru.index')->with('success', 'Guru berhasil dihapus.');
         } catch (\Exception $e) {
             return redirect()->route('admin.guru.index')
-                ->with('error', 'Terjadi kesalahan saat menghapus guru: ' . $e->getMessage());
+                ->with('error', 'Terjadi kesalahan saat menghapus guru: '.$e->getMessage());
         }
     }
     
@@ -187,7 +187,7 @@ class GuruController extends Controller
         // Add sample data
         $sampleData = [
             ['Budi Santoso', 'budi@example.com', '123456789', 'password123', 'guru', '08123456789', 'Jl. Merdeka 123', ''],
-            ['Ani Wijaya', 'ani@example.com', '987654321', 'password123', 'walikelas', '08198765432', 'Jl. Sudirman 456', 'XII RPL 1'],
+            ['Ani Wijaya', 'ani@example.com', '987654321', 'password123', 'walikelas', '08198765432', 'Jl. Sudirman 456', '12 RPL 1'],
         ];
         
         $row = 2;

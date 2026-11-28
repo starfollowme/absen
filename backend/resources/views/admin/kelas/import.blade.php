@@ -45,7 +45,12 @@
                 </div>
                 <div class="card-body">
                     <p class="text-muted mb-3">
-                        Gunakan fitur ini untuk langsung menambahkan semua kelas yang sudah didefinisikan:
+                        Gunakan fitur ini untuk langsung menambahkan semua kelas yang sudah didefinisikan
+                        @if(isset($currentAcademicYear) && $currentAcademicYear)
+                            untuk tahun ajaran aktif <strong>{{ $currentAcademicYear->nama_tahun }}</strong>:
+                        @else
+                            <span class="text-danger fw-semibold">(Belum ada tahun ajaran aktif)</span>:
+                        @endif
                     </p>
                     
                     <div class="row mb-3">
@@ -53,35 +58,35 @@
                             <strong>Kelas 10:</strong>
                             <ul class="list-unstyled small">
                                 <li>• 10 TJKT</li>
-                                <li>• 10 PPLG</li>
-                                <li>• 10 AKL</li>
-                                <li>• 10 MPLB</li>
-                                <li>• 10 DKV</li>
-                                <li>• 10 PM</li>
+                                <li>• 10 PPLG 1</li>
+                                <li>• 10 AKL 1</li>
+                                <li>• 10 MPLB 1</li>
+                                <li>• 10 DKV 1</li>
+                                <li>• 10 PM 1</li>
                             </ul>
                         </div>
                         <div class="col-md-4">
                             <strong>Kelas 11:</strong>
                             <ul class="list-unstyled small">
                                 <li>• 11 TKJ</li>
-                                <li>• 11 RPL</li>
-                                <li>• 11 AK</li>
-                                <li>• 11 MP</li>
+                                <li>• 11 RPL 1</li>
+                                <li>• 11 AK 1</li>
+                                <li>• 11 MP 1</li>
                                 <li>• 11 MLOG</li>
-                                <li>• 11 DKV</li>
-                                <li>• 11 BR</li>
+                                <li>• 11 DKV 1</li>
+                                <li>• 11 BR 1</li>
                             </ul>
                         </div>
                         <div class="col-md-4">
                             <strong>Kelas 12:</strong>
                             <ul class="list-unstyled small">
                                 <li>• 12 TKJ</li>
-                                <li>• 12 RPL</li>
-                                <li>• 12 AK</li>
-                                <li>• 12 MP</li>
+                                <li>• 12 RPL 1</li>
+                                <li>• 12 AK 1</li>
+                                <li>• 12 MP 1</li>
                                 <li>• 12 MLOG</li>
-                                <li>• 12 DKV</li>
-                                <li>• 12 BR</li>
+                                <li>• 12 DKV 1</li>
+                                <li>• 12 BR 1 &amp; 12 BR 2</li>
                             </ul>
                         </div>
                     </div>
@@ -132,7 +137,7 @@
                                 <div class="invalid-feedback">{{ $message }}</div>
                             @enderror
                             <div class="form-text">
-                                Format yang didukung: Excel (.xlsx, .xls) dan CSV (.csv). Maksimal 2MB.
+                                Format yang didukung: Excel (.xlsx, .xls) dan CSV (.csv). Maksimal 8MB.
                             </div>
                         </div>
 

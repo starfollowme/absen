@@ -114,18 +114,37 @@ class MuridController extends Controller
             'murid', 'kelasList', 'jurusanList', 'tingkatList',
             'totalMurid', 'muridWithPhoto', 'muridWithoutPhoto'
         ));
-    }public function show(Murid $murid)
+    }
+
+    public function show(Murid $murid)
     {
-        $murid->load(['kelas.tahunAjaran']);
+        $murid->load([
+            'kelas.tahunAjaran',
+            'absensi' => fn ($q) => $q->orderByDesc('tanggal'),
+        ]);
+
         return view('admin.murid.show', compact('murid'));
+    }
+
+    private function activeKelasRule(?TahunAjaran $currentAcademicYear): \Illuminate\Validation\Rules\Exists
+    {
+        return Rule::exists('kelas', 'id')->where(function ($query) use ($currentAcademicYear) {
+            $query->where('is_hibernated', false);
+
+            if ($currentAcademicYear) {
+                $query->where('tahun_ajaran_id', $currentAcademicYear->id);
+            }
+        });
     }
 
     public function create()
     {
         $currentAcademicYear = TahunAjaran::getActive();
-        $kelasList = Kelas::when($currentAcademicYear, fn($q) => $q->where('tahun_ajaran_id', $currentAcademicYear->id))
+        $kelasList = Kelas::when($currentAcademicYear, fn ($q) => $q->where('tahun_ajaran_id', $currentAcademicYear->id))
+            ->where('is_hibernated', false)
             ->orderBy('nama_kelas')
             ->get();
+
         return view('admin.murid.create', compact('kelasList', 'currentAcademicYear'));
     }
 
@@ -134,15 +153,16 @@ class MuridController extends Controller
         $currentAcademicYear = TahunAjaran::getActive();
 
         $validated = $request->validate([
-            'nis'      => ['required', 'string', 'max:20', 'unique:murid,nis'],
-            'nama'     => ['required', 'string', 'max:100'],
-            'kelas_id' => ['required', 'integer', Rule::exists('kelas', 'id')],
-            'jenis_kelamin' => ['required', Rule::in(['Laki-laki','Perempuan'])],
-            'gambar'   => ['nullable', 'image', 'mimes:jpeg,png,jpg,gif', 'max:2048'],
+            'nis' => ['required', 'string', 'max:20', 'unique:murid,nis'],
+            'nama' => ['required', 'string', 'max:100'],
+            'kelas_id' => ['required', 'integer', $this->activeKelasRule($currentAcademicYear)],
+            'jenis_kelamin' => ['required', Rule::in(['Laki-laki', 'Perempuan'])],
+            'gambar' => ['nullable', 'image', 'mimes:jpeg,png,jpg,gif', 'max:2048'],
         ]);
 
         $validated['tahun_ajaran_id'] = $currentAcademicYear ? $currentAcademicYear->id : null;
         $validated['is_hibernated'] = false;
+        $validated['status'] = 'aktif';
         $validated['password'] = $validated['nis']; // default (akan di-hash oleh mutator)
 
         if ($request->hasFile('gambar')) {
@@ -150,26 +170,31 @@ class MuridController extends Controller
         }
 
         Murid::create($validated);
+
         return redirect()->route('admin.murid.index')->with('success', 'Murid berhasil ditambahkan');
     }
 
     public function edit(Murid $murid)
     {
         $currentAcademicYear = TahunAjaran::getActive();
-        $kelasList = Kelas::when($currentAcademicYear, fn($q) => $q->where('tahun_ajaran_id', $currentAcademicYear->id))
+        $kelasList = Kelas::when($currentAcademicYear, fn ($q) => $q->where('tahun_ajaran_id', $currentAcademicYear->id))
+            ->where('is_hibernated', false)
             ->orderBy('nama_kelas')
             ->get();
+
         return view('admin.murid.edit', compact('murid', 'kelasList'));
     }
 
     public function update(Request $request, Murid $murid)
     {
+        $currentAcademicYear = TahunAjaran::getActive();
+
         $validated = $request->validate([
-            'nis'      => ['required', 'string', 'max:20', Rule::unique('murid', 'nis')->ignore($murid->id)],
-            'nama'     => ['required', 'string', 'max:100'],
-            'kelas_id' => ['required', 'integer', Rule::exists('kelas', 'id')],
-            'jenis_kelamin' => ['nullable', Rule::in(['Laki-laki','Perempuan'])],
-            'gambar'   => ['nullable', 'image', 'mimes:jpeg,png,jpg,gif', 'max:2048'],
+            'nis' => ['required', 'string', 'max:20', Rule::unique('murid', 'nis')->ignore($murid->id)],
+            'nama' => ['required', 'string', 'max:100'],
+            'kelas_id' => ['required', 'integer', $this->activeKelasRule($currentAcademicYear)],
+            'jenis_kelamin' => ['nullable', Rule::in(['Laki-laki', 'Perempuan'])],
+            'gambar' => ['nullable', 'image', 'mimes:jpeg,png,jpg,gif', 'max:2048'],
         ]);
 
         if ($request->hasFile('gambar')) {
@@ -180,6 +205,7 @@ class MuridController extends Controller
         }
 
         $murid->update($validated);
+
         return redirect()->route('admin.murid.index')->with('success', 'Data murid berhasil diperbarui');
     }
 
@@ -287,138 +313,223 @@ class MuridController extends Controller
             $success = 0; $updated = 0; $skipped = 0; $errors=[];
 
             $currentAcademicYear = TahunAjaran::getActive();
-            $kelasQuery = Kelas::orderBy('nama_kelas');
-            if ($currentAcademicYear) { $kelasQuery->where('tahun_ajaran_id', $currentAcademicYear->id); }
-            $kelasAll = $kelasQuery->get(['id','nama_kelas']);
+            $kelasQuery = Kelas::where('is_hibernated', false)->orderBy('nama_kelas');
+            if ($currentAcademicYear) {
+                $kelasQuery->where('tahun_ajaran_id', $currentAcademicYear->id);
+            }
+            $kelasAll = $kelasQuery->get(['id', 'nama_kelas']);
 
             DB::beginTransaction();
 
             for ($i = 1; $i < count($rows); $i++) {
                 $row = $rows[$i];
-                if (!is_array($row) || count(array_filter($row, fn($v) => $v !== null && $v !== '')) === 0) continue;
+                if (! is_array($row) || count(array_filter($row, fn ($v) => $v !== null && $v !== '')) === 0) {
+                    continue;
+                }
 
-                $nis  = $hasByNama || $hasById ? $this->asString($row[$idx['nis']]  ?? null) : '';
+                $nis = $hasByNama || $hasById ? $this->asString($row[$idx['nis']] ?? null) : '';
                 $nama = $hasByNama || $hasById ? $this->asString($row[$idx['nama']] ?? null) : '';
                 $jkRaw = ($idx['jk'] !== false) ? $this->asString($row[$idx['jk']] ?? null) : '';
                 $jenisKelamin = $this->normalizeGender($jkRaw);
 
                 if ($useKelasId) {
                     $kelas_id_raw = $this->asString($row[$idx['kelas_id']] ?? null);
-                    $kelas_id = ctype_digit($kelas_id_raw) ? (int)$kelas_id_raw : null;
+                    $kelas_id = ctype_digit($kelas_id_raw) ? (int) $kelas_id_raw : null;
                 } else {
                     $kelas_nama = $hasByNama ? $this->asString($row[$idx['kelas']] ?? null) : '';
                     $kelas_id = null;
                 }
 
                 // Fallback deteksi NIS/Nama jika header tidak standar atau salah kolom
-                if ($nis === '' || !preg_match('/^\d{7,20}$/', $nis) || $nama === '') {
+                if ($nis === '' || ! preg_match('/^\d{7,20}$/', $nis) || $nama === '') {
                     $guess = $this->guessNisNamaFromRow($row);
-                    if ($guess) { $nis = $guess['nis']; $nama = $guess['nama']; }
+                    if ($guess) {
+                        $nis = $guess['nis'];
+                        $nama = $guess['nama'];
+                    }
                 }
 
                 // Jika kolom kelas kosong, coba ambil dari judul sheet (contoh: "ABSEN KELAS XII TKJ …")
-                if (!$useKelasId) {
+                if (! $useKelasId) {
                     if ($kelas_nama === '') {
                         $guessedKelas = $this->guessKelasFromSheet($rows);
-                        if ($guessedKelas) { $kelas_nama = $guessedKelas; }
+                        if ($guessedKelas) {
+                            $kelas_nama = $guessedKelas;
+                        }
                     }
                 }
 
                 if ($nis === '' || $nama === '' || ($useKelasId ? is_null($kelas_id) : $kelas_nama === '')) {
-                    $errors[] = "Baris ".($i+1).": Data tidak lengkap (nis, nama, dan ".($useKelasId?'kelas_id':'kelas')." wajib diisi).";
+                    $errors[] = 'Baris '.($i + 1).': Data tidak lengkap (nis, nama, dan '.($useKelasId ? 'kelas_id' : 'kelas').' wajib diisi).';
+
                     continue;
                 }
 
-                // duplikasi
-                $existing = Murid::query()->where('nis', $nis);
-                if ($currentAcademicYear) { $existing->where('tahun_ajaran_id', $currentAcademicYear->id); }
-                $existing = $existing->first();
+                // Cek duplikasi NIS secara global (karena kolom murid.nis unik secara global)
+                $existing = Murid::where('nis', $nis)->first();
                 if ($existing) {
-                    if ($duplicateAction === 'skip') { $skipped++; continue; }
+                    $belongsToDifferentYear = $currentAcademicYear
+                        && (int) $existing->tahun_ajaran_id !== (int) $currentAcademicYear->id;
+                    $isNonActive = ($existing->status ?? 'aktif') !== 'aktif' || (bool) $existing->is_hibernated;
+
+                    if ($belongsToDifferentYear || $isNonActive) {
+                        if ($duplicateAction === 'skip') {
+                            $skipped++;
+
+                            continue;
+                        }
+                        $statusLabel = $existing->status ?? 'aktif';
+                        $errors[] = 'Baris '.($i + 1).": NIS '$nis' sudah terdaftar di tahun ajaran lain atau berstatus '{$statusLabel}'.";
+
+                        continue;
+                    }
+
+                    if ($duplicateAction === 'skip') {
+                        $skipped++;
+
+                        continue;
+                    }
                     if ($duplicateAction === 'update') {
                         try {
                             $updateData = ['nama' => $nama];
-                            if ($jenisKelamin) { $updateData['jenis_kelamin'] = $jenisKelamin; }
-                            if (!$useKelasId) {
-                                $kelasQuery = Kelas::whereRaw('LOWER(nama_kelas) = ?', [strtolower($kelas_nama)]);
-                                if ($currentAcademicYear) { $kelasQuery->where('tahun_ajaran_id', $currentAcademicYear->id); }
+                            if ($jenisKelamin) {
+                                $updateData['jenis_kelamin'] = $jenisKelamin;
+                            }
+                            if (! $useKelasId) {
+                                $normalizedKelasNama = $this->normalizeKelasInput($kelas_nama, $kelasAll, $currentAcademicYear);
+                                $kelasQuery = Kelas::whereRaw('LOWER(nama_kelas) = ?', [strtolower($normalizedKelasNama)])
+                                    ->where('is_hibernated', false);
+                                if ($currentAcademicYear) {
+                                    $kelasQuery->where('tahun_ajaran_id', $currentAcademicYear->id);
+                                }
                                 $kls = $kelasQuery->first();
-                                if ($kls) $updateData['kelas_id'] = $kls->id;
+                                if (! $kls) {
+                                    $errors[] = 'Baris '.($i + 1).": Kelas '$kelas_nama' tidak ditemukan pada tahun ajaran aktif.";
+
+                                    continue;
+                                }
+                                $updateData['kelas_id'] = $kls->id;
                             } else {
+                                $kelasValid = Kelas::where('id', $kelas_id)
+                                    ->where('is_hibernated', false)
+                                    ->when($currentAcademicYear, fn ($q) => $q->where('tahun_ajaran_id', $currentAcademicYear->id))
+                                    ->exists();
+                                if (! $kelasValid) {
+                                    $errors[] = 'Baris '.($i + 1).": kelas_id '$kelas_id' tidak valid.";
+
+                                    continue;
+                                }
                                 $updateData['kelas_id'] = $kelas_id;
                             }
-                            if (!$existing->tahun_ajaran_id && $currentAcademicYear) { $updateData['tahun_ajaran_id'] = $currentAcademicYear->id; }
+                            if (! $existing->tahun_ajaran_id && $currentAcademicYear) {
+                                $updateData['tahun_ajaran_id'] = $currentAcademicYear->id;
+                            }
                             $existing->update($updateData);
                             $updated++;
                         } catch (\Exception $e) {
-                            $errors[] = "Baris ".($i+1).": Gagal update (".$e->getMessage().")";
+                            $errors[] = 'Baris '.($i + 1).': Gagal update ('.$e->getMessage().')';
                         }
+
                         continue;
                     }
-                    $errors[] = "Baris ".($i+1).": NIS '$nis' sudah terdaftar.";
+                    $errors[] = 'Baris '.($i + 1).": NIS '$nis' sudah terdaftar.";
+
                     continue;
                 }
 
                 // mapping kelas
-                if (!$useKelasId) {
+                if (! $useKelasId) {
                     // normalisasi nama kelas
                     $kelas_nama = $this->normalizeKelasInput($kelas_nama, $kelasAll, $currentAcademicYear);
-                    $kelasQuery = Kelas::whereRaw('LOWER(nama_kelas) = ?', [strtolower($kelas_nama)]);
-                    if ($currentAcademicYear) { $kelasQuery->where('tahun_ajaran_id', $currentAcademicYear->id); }
+                    $kelasQuery = Kelas::whereRaw('LOWER(nama_kelas) = ?', [strtolower($kelas_nama)])
+                        ->where('is_hibernated', false);
+                    if ($currentAcademicYear) {
+                        $kelasQuery->where('tahun_ajaran_id', $currentAcademicYear->id);
+                    }
                     $kls = $kelasQuery->first();
-                    if (!$kls) {
+                    if (! $kls) {
                         // cari saran
                         $parsed = $this->parseKelasName($kelas_nama);
                         $prefixes = [];
-                        foreach ($this->labelVariants($parsed['label']) as $lbl) { $prefixes[] = trim($parsed['tingkat'].' '.$lbl); }
+                        foreach ($this->labelVariants($parsed['label']) as $lbl) {
+                            $prefixes[] = trim($parsed['tingkat'].' '.$lbl);
+                        }
                         $suggest = $kelasAll->first(function ($row) use ($prefixes) {
-                            foreach ($prefixes as $pre) { if (stripos($row->nama_kelas, $pre) === 0) return true; }
+                            foreach ($prefixes as $pre) {
+                                if (stripos($row->nama_kelas, $pre) === 0) {
+                                    return true;
+                                }
+                            }
+
                             return false;
                         });
                         $list = $kelasAll->pluck('nama_kelas')->implode(', ');
                         $errors[] = $suggest
-                            ? "Baris ".($i+1).": Kelas '$kelas_nama' tidak ditemukan. Mungkin maksud '".$suggest->nama_kelas."'."
-                            : "Baris ".($i+1).": Kelas '$kelas_nama' tidak ditemukan. Pilihan yang tersedia: ".$list;
+                            ? 'Baris '.($i + 1).": Kelas '$kelas_nama' tidak ditemukan. Mungkin maksud '".$suggest->nama_kelas."'."
+                            : 'Baris '.($i + 1).": Kelas '$kelas_nama' tidak ditemukan. Pilihan yang tersedia: ".$list;
+
                         continue;
                     }
                     $kelas_id = $kls->id;
                 } else {
-                    $kelasQuery = Kelas::where('id', $kelas_id);
-                    if ($currentAcademicYear) { $kelasQuery->where('tahun_ajaran_id', $currentAcademicYear->id); }
-                    if (!$kelasQuery->exists()) { $errors[] = "Baris ".($i+1).": kelas_id '$kelas_id' tidak valid."; continue; }
+                    $kelasQuery = Kelas::where('id', $kelas_id)->where('is_hibernated', false);
+                    if ($currentAcademicYear) {
+                        $kelasQuery->where('tahun_ajaran_id', $currentAcademicYear->id);
+                    }
+                    if (! $kelasQuery->exists()) {
+                        $errors[] = 'Baris '.($i + 1).": kelas_id '$kelas_id' tidak valid.";
+
+                        continue;
+                    }
                 }
 
                 try {
                     $muridData = [
-                        'nis'      => $nis,
-                        'nama'     => $nama,
+                        'nis' => $nis,
+                        'nama' => $nama,
                         'password' => $nis, // default, di-hash oleh mutator
                         'kelas_id' => $kelas_id,
-                        'gambar'   => null,
+                        'gambar' => null,
+                        'status' => 'aktif',
+                        'is_hibernated' => false,
                     ];
-                    if ($currentAcademicYear) { $muridData['tahun_ajaran_id'] = $currentAcademicYear->id; }
-                    if ($jenisKelamin) { $muridData['jenis_kelamin'] = $jenisKelamin; }
+                    if ($currentAcademicYear) {
+                        $muridData['tahun_ajaran_id'] = $currentAcademicYear->id;
+                    }
+                    if ($jenisKelamin) {
+                        $muridData['jenis_kelamin'] = $jenisKelamin;
+                    }
                     Murid::create($muridData);
                     $success++;
                 } catch (\Exception $e) {
-                    $errors[] = "Baris ".($i+1).": Gagal simpan (".$e->getMessage().")";
+                    $errors[] = 'Baris '.($i + 1).': Gagal simpan ('.$e->getMessage().')';
                 }
             }
 
             DB::commit();
 
             $msg = "Import selesai: {$success} data berhasil ditambahkan.";
-            if ($updated > 0) $msg .= " {$updated} data diperbarui.";
-            if ($skipped > 0) $msg .= " {$skipped} data dilewati.";
-            if (count($errors)) $msg .= " ".count($errors)." data gagal.";
+            if ($updated > 0) {
+                $msg .= " {$updated} data diperbarui.";
+            }
+            if ($skipped > 0) {
+                $msg .= " {$skipped} data dilewati.";
+            }
+            if (count($errors)) {
+                $msg .= ' '.count($errors).' data gagal.';
+            }
 
-            if ($success > 0 || $updated > 0) {
+            if ($success > 0 || $updated > 0 || ($skipped > 0 && empty($errors))) {
                 return back()->with('success', $msg)->with('import_errors', $errors);
             }
+
             return back()->with('error', $msg)->with('import_errors', $errors);
         } catch (\Exception $e) {
-            DB::rollBack();
+            if (DB::transactionLevel() > 0) {
+                DB::rollBack();
+            }
             Log::error('Import Excel Exception: '.$e->getMessage(), ['file' => $e->getFile(), 'line' => $e->getLine()]);
+
             return back()->with('error', 'Gagal mengimport file: '.$e->getMessage());
         }
     }
@@ -558,6 +669,7 @@ class MuridController extends Controller
         $candidates = $this->buildNamaKelasCandidates($parsed['tingkat'], $parsed['label'], $parsed['nomor']);
         if (!empty($candidates)) {
             $q = Kelas::query()
+                ->where('is_hibernated', false)
                 ->when($currentAcademicYear, fn($q) => $q->where('tahun_ajaran_id', $currentAcademicYear->id))
                 ->where(function ($qq) use ($candidates) { foreach ($candidates as $nm) { $qq->orWhere('nama_kelas', $nm); } })
                 ->first();

@@ -224,12 +224,14 @@ class KelasManagementController extends Controller
         // Add data
         $row = 2;
         foreach ($absensi as $index => $data) {
+            $waktu = Absensi::formatWibTime($data->waktu_absen ?: $data->jam_datang, 'H:i:s');
+
             $sheet->setCellValue('A' . $row, $index + 1);
-            $sheet->setCellValue('B' . $row, Carbon::parse($data->tanggal)->format('d/m/Y'));
+            $sheet->setCellValue('B' . $row, Carbon::parse($data->tanggal, 'Asia/Jakarta')->format('d/m/Y'));
             $sheet->setCellValue('C' . $row, $data->murid->nis);
             $sheet->setCellValue('D' . $row, $data->murid->nama);
             $sheet->setCellValue('E' . $row, $data->status);
-            $sheet->setCellValue('F' . $row, $data->waktu_absen ? Carbon::parse($data->waktu_absen)->format('H:i:s') : '-');
+            $sheet->setCellValue('F' . $row, $waktu ?? '-');
             $sheet->setCellValue('G' . $row, $data->keterangan ?? '-');
             $row++;
         }
@@ -270,9 +272,9 @@ class KelasManagementController extends Controller
         
         $writer = new Xlsx($spreadsheet);
         
-        $filename = 'laporan_absensi_' . $kelas->nama_kelas . '_' . 
-                   Carbon::parse($tanggalMulai)->format('Y-m-d') . '_to_' . 
-                   Carbon::parse($tanggalAkhir)->format('Y-m-d') . '.xlsx';
+        $filename = 'laporan_absensi_' . $kelas->nama_kelas . '_' .
+            Carbon::parse($tanggalMulai, 'Asia/Jakarta')->format('Y-m-d') . '_to_' .
+            Carbon::parse($tanggalAkhir, 'Asia/Jakarta')->format('Y-m-d') . '.xlsx';
         
         $tempFile = storage_path('app/temp/' . $filename);
         

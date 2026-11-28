@@ -118,7 +118,7 @@
                            class="btn btn-outline-warning btn-sm {{ request('has_photo') === '0' ? 'active' : '' }}">
                             <i class="fas fa-image me-1" aria-hidden="true"></i> Tanpa Foto ({{ $muridWithoutPhoto }})
                         </a>
-                        <a href="{{ route('admin.murid.index', ['date_from' => now()->subDays(7)->format('Y-m-d')] + request()->except(['date_from', 'date_to'])) }}"
+                        <a href="{{ route('admin.murid.index', ['date_from' => now('Asia/Jakarta')->subDays(7)->format('Y-m-d')] + request()->except(['date_from', 'date_to'])) }}"
                            class="btn btn-outline-info btn-sm">
                             <i class="fas fa-calendar me-1" aria-hidden="true"></i> Minggu Ini
                         </a>

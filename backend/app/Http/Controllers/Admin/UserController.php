@@ -175,8 +175,11 @@ class UserController extends Controller
             return back()->with('error', 'Tidak dapat menghapus akun Anda sendiri.');
         }
 
-        $user->roles()->detach();
-        $user->delete();
+        DB::transaction(function () use ($user) {
+            $user->tokens()->delete();
+            $user->roles()->detach();
+            $user->delete();
+        });
 
         return redirect()->route('admin.users.index')->with('success', 'User admin berhasil dihapus');
     }

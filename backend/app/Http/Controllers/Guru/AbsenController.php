@@ -150,6 +150,12 @@ class AbsenController extends Controller
             ];
         }
 
+        if (empty($recordsToSave)) {
+            return back()
+                ->withInput()
+                ->with('error', 'Pilih minimal satu status absensi siswa.');
+        }
+
         $now = Carbon::now('Asia/Jakarta');
         $today = $now->toDateString();
 

@@ -129,6 +129,14 @@ class Guru extends Authenticatable
     }
 
     /**
+     * Alias relasi penugasan guru mapel ke kelas
+     */
+    public function guruMapelAssignments(): HasMany
+    {
+        return $this->hasMany(GuruMapelAssignment::class, 'guru_id');
+    }
+
+    /**
      * Penugasan aktif pada tahun ajaran berjalan
      */
     public function activeMapelAssignments(): HasMany

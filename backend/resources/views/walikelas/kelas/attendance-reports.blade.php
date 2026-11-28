@@ -7,7 +7,7 @@
         <div>
             <h2 class="ea-page-title">Laporan Absensi Kelas {{ $kelas->nama_kelas }}</h2>
             <p class="ea-page-subtitle mb-0">
-                Periode: {{ \Carbon\Carbon::parse($tanggalMulai)->format('d M Y') }} – {{ \Carbon\Carbon::parse($tanggalAkhir)->format('d M Y') }}
+                Periode: {{ \Carbon\Carbon::parse($tanggalMulai, 'Asia/Jakarta')->format('d M Y') }} – {{ \Carbon\Carbon::parse($tanggalAkhir, 'Asia/Jakarta')->format('d M Y') }}
             </p>
         </div>
         <div class="d-flex gap-2">
@@ -93,7 +93,7 @@
                         @forelse($absensi as $data)
                             <tr>
                                 <td>{{ ($absensi->currentPage() - 1) * $absensi->perPage() + $loop->iteration }}</td>
-                                <td class="ea-tabular">{{ \Carbon\Carbon::parse($data->tanggal)->format('d/m/Y') }}</td>
+                                <td class="ea-tabular">{{ \Carbon\Carbon::parse($data->tanggal, 'Asia/Jakarta')->format('d/m/Y') }}</td>
                                 <td><code>{{ $data->murid->nis }}</code></td>
                                 <td class="fw-semibold">{{ $data->murid->nama }}</td>
                                 <td>
@@ -110,7 +110,7 @@
                                     <span class="badge {{ $badgeClass }}">{{ $data->status }}</span>
                                 </td>
                                 <td class="ea-tabular text-muted">
-                                    {{ $data->waktu_absen ? \Carbon\Carbon::parse($data->waktu_absen)->format('H:i:s') : '-' }}
+                                    {{ \App\Models\Absensi::formatWibTime($data->waktu_absen ?: $data->jam_datang, 'H:i:s') ?? '-' }}
                                 </td>
                                 <td class="text-muted">
                                     @if($data->keterangan)
