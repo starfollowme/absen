@@ -13,7 +13,10 @@ use App\Models\TahunAjaran;
 use App\Models\WaliKelasAssignment;
 use App\Models\GuruMapelAssignment;
 use Carbon\Carbon;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\UniqueConstraintViolationException;
+use Illuminate\Http\JsonResponse;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Facades\Log;
@@ -23,6 +26,42 @@ use App\Http\Resources\AbsensiByKelasResource;
 
 class AbsensiController extends Controller
 {
+    /**
+     * Check whether the authenticated actor may access/manage attendance for the given class.
+     */
+    private function canTeachKelas($user, int $kelasId): bool
+    {
+        if ($user instanceof Admin) {
+            return true;
+        }
+
+        if (!($user instanceof Guru) || $kelasId <= 0) {
+            return false;
+        }
+
+        $activeYear = TahunAjaran::getActive();
+        if (!$activeYear) {
+            return false;
+        }
+
+        $isWaliKelas = WaliKelasAssignment::where('guru_id', $user->id)
+            ->where('kelas_id', $kelasId)
+            ->where('tahun_ajaran_id', $activeYear->id)
+            ->where('is_active', true)
+            ->where('is_hibernated', false)
+            ->exists();
+
+        if ($isWaliKelas) {
+            return true;
+        }
+
+        return GuruMapelAssignment::where('guru_id', $user->id)
+            ->where('kelas_id', $kelasId)
+            ->where('tahun_ajaran_id', $activeYear->id)
+            ->where('is_active', true)
+            ->exists();
+    }
+
     /**
      * Check whether the authenticated actor may manage attendance for the given student.
      */
@@ -36,27 +75,151 @@ class AbsensiController extends Controller
             return false;
         }
 
-        $activeYear = TahunAjaran::getActive();
+        return $this->canTeachKelas($user, (int) $murid->kelas_id);
+    }
+
+    /**
+     * Collect active class IDs taught by the given teacher in the active academic year.
+     */
+    private function getTaughtKelasIds(Guru $guru, ?TahunAjaran $activeYear = null): Collection
+    {
+        $activeYear = $activeYear ?? TahunAjaran::getActive();
         if (!$activeYear) {
-            return false;
+            return collect();
         }
 
-        $isWaliKelas = WaliKelasAssignment::where('guru_id', $user->id)
-            ->where('kelas_id', $murid->kelas_id)
+        $waliIds = WaliKelasAssignment::where('guru_id', $guru->id)
             ->where('tahun_ajaran_id', $activeYear->id)
             ->where('is_active', true)
             ->where('is_hibernated', false)
-            ->exists();
+            ->pluck('kelas_id');
 
-        if ($isWaliKelas) {
-            return true;
-        }
-
-        return GuruMapelAssignment::where('guru_id', $user->id)
-            ->where('kelas_id', $murid->kelas_id)
+        $mapelIds = GuruMapelAssignment::where('guru_id', $guru->id)
             ->where('tahun_ajaran_id', $activeYear->id)
             ->where('is_active', true)
-            ->exists();
+            ->pluck('kelas_id');
+
+        return $waliIds->merge($mapelIds)->unique()->values();
+    }
+
+    /**
+     * Scope an Absensi query by the authenticated actor and validate explicit filter targets.
+     */
+    private function scopeAttendanceQueryByActor(Builder $query, $user, Request $request): ?JsonResponse
+    {
+        if (!$user) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Unauthenticated',
+            ], 401);
+        }
+
+        $activeYear = TahunAjaran::getActive();
+        $requestedKelasId = $request->filled('kelas_id')
+            ? (int) $request->input('kelas_id')
+            : ($request->filled('id_kelas') ? (int) $request->input('id_kelas') : null);
+        $requestedMuridId = $request->filled('murid_id') ? (int) $request->input('murid_id') : null;
+
+        if ($user instanceof Admin) {
+            $query->when($activeYear, fn ($q) => $q->where('tahun_ajaran_id', $activeYear->id));
+            if ($requestedKelasId) {
+                $query->whereHas('murid', fn ($q) => $q->where('kelas_id', $requestedKelasId));
+            }
+            if ($requestedMuridId) {
+                $query->where('murid_id', $requestedMuridId);
+            }
+
+            return null;
+        }
+
+        if ($user instanceof Guru) {
+            if ($requestedKelasId && !$this->canTeachKelas($user, $requestedKelasId)) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'Anda tidak memiliki penugasan aktif untuk kelas ini.',
+                ], 403);
+            }
+
+            if ($requestedMuridId) {
+                $targetMurid = Murid::find($requestedMuridId);
+                if (!$targetMurid || !$this->canManageStudentAttendance($user, $targetMurid)) {
+                    return response()->json([
+                        'success' => false,
+                        'message' => 'Anda tidak memiliki izin mengakses data siswa ini.',
+                    ], 403);
+                }
+            }
+
+            $taughtKelasIds = $this->getTaughtKelasIds($user, $activeYear);
+            if (!$activeYear || $taughtKelasIds->isEmpty()) {
+                $query->whereRaw('1 = 0');
+
+                return null;
+            }
+
+            $query->where('tahun_ajaran_id', $activeYear->id)
+                ->whereHas('murid', function ($q) use ($taughtKelasIds, $requestedKelasId) {
+                    $q->whereIn('kelas_id', $taughtKelasIds);
+                    if ($requestedKelasId) {
+                        $q->where('kelas_id', $requestedKelasId);
+                    }
+                });
+
+            if ($requestedMuridId) {
+                $query->where('murid_id', $requestedMuridId);
+            }
+
+            return null;
+        }
+
+        if ($user instanceof Murid) {
+            if ($requestedMuridId && $requestedMuridId !== (int) $user->id) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'Anda tidak memiliki izin mengakses absensi siswa lain.',
+                ], 403);
+            }
+
+            if ($requestedKelasId && $requestedKelasId !== (int) $user->kelas_id) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'Anda tidak memiliki izin mengakses absensi kelas lain.',
+                ], 403);
+            }
+
+            $query->where('murid_id', $user->id);
+
+            return null;
+        }
+
+        return response()->json([
+            'success' => false,
+            'message' => 'Akses ditolak.',
+        ], 403);
+    }
+
+    /**
+     * Summarize attendance counts case-insensitively.
+     */
+    private function summarizeAttendanceStats(Collection $records): array
+    {
+        $counts = [
+            'total_records' => $records->count(),
+            'hadir' => 0,
+            'terlambat' => 0,
+            'sakit' => 0,
+            'izin' => 0,
+            'alpha' => 0,
+        ];
+
+        foreach ($records as $record) {
+            $status = strtolower((string) $record->status);
+            if (array_key_exists($status, $counts)) {
+                $counts[$status]++;
+            }
+        }
+
+        return $counts;
     }
 
     /**
@@ -136,42 +299,73 @@ class AbsensiController extends Controller
     /**
      * Get the daily attendance list for a specific class.
      */
-    public function getAbsensiByKelas(Request $request)
+    public function getAbsensiByKelas(Request $request, $id_kelas = null)
     {
-        $id_kelas = $request->input('id_kelas');
-    $tanggal = $request->input('tanggal', Carbon::today('Asia/Jakarta')->toDateString());
-
-        if (!$id_kelas) {
+        $user = $request->user();
+        if (!$user) {
             return response()->json([
                 'success' => false,
-                'message' => 'ID Kelas diperlukan'
+                'message' => 'Unauthenticated',
+            ], 401);
+        }
+
+        if (!($user instanceof Admin) && !($user instanceof Guru)) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Anda tidak memiliki izin mengakses rekap absensi kelas.',
+            ], 403);
+        }
+
+        $kelasId = $id_kelas ?? $request->route('id_kelas') ?? $request->input('id_kelas') ?? $request->input('kelas_id');
+        if (!$kelasId || (int) $kelasId <= 0) {
+            return response()->json([
+                'success' => false,
+                'message' => 'ID Kelas diperlukan',
             ], 400);
         }
 
-        $kelas = Kelas::find($id_kelas);
+        $kelas = Kelas::find((int) $kelasId);
         if (!$kelas) {
             return response()->json([
                 'success' => false,
-                'message' => 'Kelas tidak ditemukan'
+                'message' => 'Kelas tidak ditemukan',
             ], 404);
         }
 
-        // Ambil semua murid di kelas tsb
-        $muridDiKelas = Murid::where('kelas_id', $id_kelas)->get();
+        if (!$this->canTeachKelas($user, (int) $kelas->id)) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Anda tidak memiliki penugasan aktif untuk kelas ini.',
+            ], 403);
+        }
 
-        // Load absensi khusus tanggal tsb
-        $muridDiKelas->load(['absensi' => function ($query) use ($tanggal) {
-            $query->whereDate('tanggal', $tanggal);
-        }, 'kelas']);
+        $tanggal = $request->input('tanggal', Carbon::today('Asia/Jakarta')->toDateString());
+
+        $muridDiKelas = Murid::where('kelas_id', $kelas->id)
+            ->active()
+            ->orderBy('nama')
+            ->get();
+
+        $muridDiKelas->load([
+            'absensi' => function ($query) use ($tanggal, $kelas) {
+                $query->whereDate('tanggal', $tanggal)
+                    ->when($kelas->tahun_ajaran_id, fn ($q) => $q->where('tahun_ajaran_id', $kelas->tahun_ajaran_id));
+            },
+            'kelas',
+        ]);
+
+        $records = $muridDiKelas->map(fn ($m) => $m->absensi->first())->filter();
+        $summary = $this->summarizeAttendanceStats($records);
 
         return response()->json([
             'success' => true,
             'data' => AbsensiByKelasResource::collection($muridDiKelas),
             'stats' => [
-                'hadir' => $muridDiKelas->filter(fn($m) => $m->absensi->where('status', 'Hadir')->count() > 0)->count(),
-                'sakit' => $muridDiKelas->filter(fn($m) => $m->absensi->where('status', 'Sakit')->count() > 0)->count(),
-                'izin'  => $muridDiKelas->filter(fn($m) => $m->absensi->where('status', 'Izin')->count() > 0)->count(),
-                'alpha' => $muridDiKelas->filter(fn($m) => $m->absensi->where('status', 'Alpha')->count() > 0)->count(),
+                'hadir' => $summary['hadir'],
+                'terlambat' => $summary['terlambat'],
+                'sakit' => $summary['sakit'],
+                'izin' => $summary['izin'],
+                'alpha' => $summary['alpha'],
             ],
             'tanggal' => $tanggal,
             'kelas' => $kelas->nama_kelas,
@@ -357,15 +551,48 @@ class AbsensiController extends Controller
     /**
      * Get details of a specific attendance record.
      */
-    public function getDetail($id_absensi)
+    public function getDetail(Request $request, $id_absensi)
     {
+        $user = $request->user();
+        if (!$user) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Unauthenticated',
+            ], 401);
+        }
+
         $absensi = Absensi::with(['murid.kelas'])->find($id_absensi);
 
         if (!$absensi) {
-            return response()->json(['message' => 'Absensi record not found'], 404);
+            return response()->json([
+                'success' => false,
+                'message' => 'Absensi record not found',
+            ], 404);
         }
 
-        return new AbsensiResource($absensi);
+        if ($user instanceof Admin) {
+            return new AbsensiResource($absensi);
+        }
+
+        if ($user instanceof Murid) {
+            if ((int) $absensi->murid_id !== (int) $user->id) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'Anda tidak memiliki izin untuk melihat absensi ini.',
+                ], 403);
+            }
+
+            return new AbsensiResource($absensi);
+        }
+
+        if ($user instanceof Guru && $absensi->murid && $this->canManageStudentAttendance($user, $absensi->murid)) {
+            return new AbsensiResource($absensi);
+        }
+
+        return response()->json([
+            'success' => false,
+            'message' => 'Anda tidak memiliki izin untuk melihat absensi ini.',
+        ], 403);
     }
 
     /**
@@ -615,19 +842,120 @@ class AbsensiController extends Controller
     }
 
     /**
-     * Daftar riwayat absensi (paginate).
+     * Daftar riwayat absensi (paginate) terfilter sesuai aktor.
      */
     public function getRiwayat(Request $request)
     {
         $query = Absensi::with(['murid.kelas']);
 
-        if ($request->has('tanggal') && $request->tanggal != '') {
-            $query->whereDate('tanggal', $request->tanggal);
+        if ($errorResponse = $this->scopeAttendanceQueryByActor($query, $request->user(), $request)) {
+            return $errorResponse;
         }
 
-        $riwayat = $query->latest('tanggal')->paginate(15);
+        if ($request->filled('tanggal')) {
+            $query->whereDate('tanggal', $request->input('tanggal'));
+        }
+        if ($request->filled('bulan')) {
+            $query->whereMonth('tanggal', (int) $request->input('bulan'));
+        }
+        if ($request->filled('tahun')) {
+            $query->whereYear('tanggal', (int) $request->input('tahun'));
+        }
+        if ($request->filled('status')) {
+            $query->whereRaw('LOWER(status) = ?', [strtolower((string) $request->input('status'))]);
+        }
+
+        $perPage = max(1, (int) $request->get('per_page', 15));
+        $riwayat = $query->latest('tanggal')->latest('id')->paginate($perPage);
 
         return AbsensiResource::collection($riwayat);
+    }
+
+    /**
+     * Rekap absensi harian sesuai cakupan aktor (WIB).
+     */
+    public function getDailyAttendance(Request $request)
+    {
+        $tanggal = $request->input('tanggal', Carbon::today('Asia/Jakarta')->toDateString());
+        $query = Absensi::with(['murid.kelas'])->whereDate('tanggal', $tanggal);
+
+        if ($errorResponse = $this->scopeAttendanceQueryByActor($query, $request->user(), $request)) {
+            return $errorResponse;
+        }
+
+        $records = $query->orderBy('id')->get();
+        $stats = $this->summarizeAttendanceStats($records);
+
+        return response()->json([
+            'success' => true,
+            'tanggal' => $tanggal,
+            'data' => AbsensiResource::collection($records),
+            'stats' => $stats,
+        ]);
+    }
+
+    /**
+     * Statistik absensi harian atau periode sesuai cakupan aktor (WIB).
+     */
+    public function getStats(Request $request)
+    {
+        $query = Absensi::query();
+
+        if ($errorResponse = $this->scopeAttendanceQueryByActor($query, $request->user(), $request)) {
+            return $errorResponse;
+        }
+
+        $now = Carbon::now('Asia/Jakarta');
+        $tanggal = $request->input('tanggal');
+
+        if ($request->filled('tanggal')) {
+            $query->whereDate('tanggal', $tanggal);
+        } elseif ($request->filled('bulan') || $request->filled('tahun')) {
+            $query->whereMonth('tanggal', (int) $request->input('bulan', $now->month))
+                ->whereYear('tanggal', (int) $request->input('tahun', $now->year));
+        } else {
+            $tanggal = $now->toDateString();
+            $query->whereDate('tanggal', $tanggal);
+        }
+
+        $stats = $this->summarizeAttendanceStats($query->get());
+
+        return response()->json([
+            'success' => true,
+            'data' => $stats,
+            'stats' => $stats,
+            'tanggal' => $tanggal,
+        ]);
+    }
+
+    /**
+     * Statistik absensi bulanan sesuai cakupan aktor (WIB).
+     */
+    public function getMonthlyStats(Request $request)
+    {
+        $now = Carbon::now('Asia/Jakarta');
+        $bulan = (int) $request->input('bulan', $now->month);
+        $tahun = (int) $request->input('tahun', $now->year);
+
+        $query = Absensi::query()
+            ->whereMonth('tanggal', $bulan)
+            ->whereYear('tanggal', $tahun);
+
+        if ($errorResponse = $this->scopeAttendanceQueryByActor($query, $request->user(), $request)) {
+            return $errorResponse;
+        }
+
+        $stats = $this->summarizeAttendanceStats($query->get());
+
+        return response()->json([
+            'success' => true,
+            'overall_stats' => $stats,
+            'stats' => $stats,
+            'period' => [
+                'bulan' => $bulan,
+                'tahun' => $tahun,
+            ],
+        ]);
     }
 
     /**
@@ -723,6 +1051,13 @@ class AbsensiController extends Controller
     public function myTodayStatus(Request $request)
     {
         $user = $request->user();
+        if (!$user) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Unauthenticated',
+            ], 401);
+        }
+
         if ($user instanceof \App\Models\Murid) {
             $murid = $user;
         } else {
@@ -738,9 +1073,11 @@ class AbsensiController extends Controller
 
         $now = Carbon::now('Asia/Jakarta');
         $today = $now->toDateString();
+        $tahunAjaranId = TahunAjaran::getActive()?->id ?? $murid->tahun_ajaran_id;
         $absensi = Absensi::with(['murid.kelas'])
             ->where('murid_id', $murid->id)
             ->whereDate('tanggal', $today)
+            ->when($tahunAjaranId, fn ($q) => $q->where('tahun_ajaran_id', $tahunAjaranId))
             ->first();
 
         $currentHour = $now->hour;

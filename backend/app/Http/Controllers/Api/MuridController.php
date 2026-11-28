@@ -3,149 +3,309 @@
 namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
-use App\Models\Murid;
-use App\Models\Kelas;
-use App\Models\Absensi;
-use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Hash;
-use Illuminate\Support\Facades\Auth;
 use App\Http\Resources\MuridResource;
+use App\Models\Absensi;
+use App\Models\Admin;
+use App\Models\Guru;
+use App\Models\GuruMapelAssignment;
+use App\Models\Murid;
+use App\Models\TahunAjaran;
+use App\Models\User;
+use App\Models\WaliKelasAssignment;
+use Carbon\Carbon;
+use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
+use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\Auth;
 
 class MuridController extends Controller
 {
     /**
-     * Mendapatkan daftar semua murid dengan relasi kelas.
+     * Collect active class IDs taught by a teacher in the given academic year.
      */
-    public function index()
+    private function getTaughtKelasIds(Guru $guru, ?TahunAjaran $activeYear): Collection
     {
-        $murids = Murid::with('kelas')->get();
+        if (!$activeYear) {
+            return collect();
+        }
+
+        $waliIds = WaliKelasAssignment::where('guru_id', $guru->id)
+            ->where('tahun_ajaran_id', $activeYear->id)
+            ->where('is_active', true)
+            ->where('is_hibernated', false)
+            ->pluck('kelas_id');
+
+        $mapelIds = GuruMapelAssignment::where('guru_id', $guru->id)
+            ->where('tahun_ajaran_id', $activeYear->id)
+            ->where('is_active', true)
+            ->pluck('kelas_id');
+
+        return $waliIds->merge($mapelIds)->unique()->values();
+    }
+
+    /**
+     * Check whether a teacher may access the target student's data.
+     */
+    private function guruCanAccessStudent(Guru $guru, Murid $murid): bool
+    {
+        $activeYear = TahunAjaran::getActive();
+        if (!$activeYear || !$murid->kelas_id) {
+            return false;
+        }
+
+        if ($murid->tahun_ajaran_id && (int) $murid->tahun_ajaran_id !== (int) $activeYear->id) {
+            return false;
+        }
+
+        return $this->getTaughtKelasIds($guru, $activeYear)->contains((int) $murid->kelas_id);
+    }
+
+    /**
+     * Authorize single-student retrieval across show() and getByNis().
+     */
+    private function authorizeStudentDetailResponse($user, ?Murid $murid, string $notFoundMessage, string $successMessage): JsonResponse
+    {
+        if (!$murid) {
+            return response()->json([
+                'success' => false,
+                'message' => $notFoundMessage,
+            ], 404);
+        }
+
+        if ($user instanceof Admin) {
+            return response()->json([
+                'success' => true,
+                'data' => new MuridResource($murid),
+                'message' => $successMessage,
+            ]);
+        }
+
+        if ($user instanceof Murid) {
+            if ((int) $murid->id !== (int) $user->id) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'Anda tidak memiliki izin melihat data siswa lain.',
+                ], 403);
+            }
+
+            return response()->json([
+                'success' => true,
+                'data' => new MuridResource($murid),
+                'message' => $successMessage,
+            ]);
+        }
+
+        if ($user instanceof Guru && $this->guruCanAccessStudent($user, $murid)) {
+            return response()->json([
+                'success' => true,
+                'data' => new MuridResource($murid),
+                'message' => $successMessage,
+            ]);
+        }
 
         return response()->json([
-            'success' => true,
-            'data'    => MuridResource::collection($murids),
-            'message' => 'Data murid berhasil diambil',
-        ]);
+            'success' => false,
+            'message' => 'Anda tidak memiliki izin mengakses data murid ini.',
+        ], 403);
+    }
+
+    /**
+     * Mendapatkan daftar murid sesuai hak akses aktor dan tahun ajaran aktif.
+     */
+    public function index(Request $request)
+    {
+        $user = $request->user();
+        if (!$user) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Unauthenticated',
+            ], 401);
+        }
+
+        $activeYear = TahunAjaran::getActive();
+
+        if ($user instanceof Murid) {
+            $murids = Murid::with(['kelas', 'tahunAjaran'])
+                ->active()
+                ->whereKey($user->id)
+                ->get();
+
+            return response()->json([
+                'success' => true,
+                'data' => MuridResource::collection($murids),
+                'message' => 'Data murid berhasil diambil',
+            ]);
+        }
+
+        if ($user instanceof Guru) {
+            $taughtKelasIds = $this->getTaughtKelasIds($user, $activeYear);
+            if (!$activeYear || $taughtKelasIds->isEmpty()) {
+                return response()->json([
+                    'success' => true,
+                    'data' => [],
+                    'message' => 'Data murid berhasil diambil',
+                ]);
+            }
+
+            $murids = Murid::with(['kelas', 'tahunAjaran'])
+                ->active()
+                ->where('tahun_ajaran_id', $activeYear->id)
+                ->whereIn('kelas_id', $taughtKelasIds)
+                ->when($request->filled('kelas_id'), fn ($q) => $q->where('kelas_id', (int) $request->input('kelas_id')))
+                ->orderBy('nama')
+                ->get();
+
+            return response()->json([
+                'success' => true,
+                'data' => MuridResource::collection($murids),
+                'message' => 'Data murid berhasil diambil',
+            ]);
+        }
+
+        if ($user instanceof Admin) {
+            $murids = Murid::with(['kelas', 'tahunAjaran'])
+                ->active()
+                ->when($activeYear, fn ($q) => $q->where('tahun_ajaran_id', $activeYear->id))
+                ->when($request->filled('kelas_id'), fn ($q) => $q->where('kelas_id', (int) $request->input('kelas_id')))
+                ->orderBy('nama')
+                ->get();
+
+            return response()->json([
+                'success' => true,
+                'data' => MuridResource::collection($murids),
+                'message' => 'Data murid berhasil diambil',
+            ]);
+        }
+
+        return response()->json([
+            'success' => false,
+            'message' => 'Akses ditolak.',
+        ], 403);
     }
 
     /**
      * Mendapatkan detail murid berdasarkan ID.
      */
-    public function show($id)
+    public function show(Request $request, $id)
     {
-        $murid = Murid::with('kelas')->find($id);
-
-        if (!$murid) {
+        $user = $request->user();
+        if (!$user) {
             return response()->json([
                 'success' => false,
-                'message' => 'Murid tidak ditemukan',
-            ], 404);
+                'message' => 'Unauthenticated',
+            ], 401);
         }
 
-        return response()->json([
-            'success' => true,
-            'data'    => new MuridResource($murid),
-            'message' => 'Detail murid berhasil diambil',
-        ]);
+        if ($user instanceof Murid && (int) $id !== (int) $user->id) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Anda tidak memiliki izin melihat data siswa lain.',
+            ], 403);
+        }
+
+        $murid = Murid::with(['kelas', 'tahunAjaran'])->find($id);
+
+        return $this->authorizeStudentDetailResponse(
+            $user,
+            $murid,
+            'Murid tidak ditemukan',
+            'Detail murid berhasil diambil'
+        );
     }
 
     /**
      * Mendapatkan data murid berdasarkan NIS.
      */
-    public function getByNis($nis)
+    public function getByNis(Request $request, $nis)
     {
-        $murid = Murid::with('kelas')->where('nis', $nis)->first();
-
-        if (!$murid) {
+        $user = $request->user();
+        if (!$user) {
             return response()->json([
                 'success' => false,
-                'message' => 'Murid dengan NIS tersebut tidak ditemukan',
-            ], 404);
+                'message' => 'Unauthenticated',
+            ], 401);
+        }
+
+        if ($user instanceof Murid && (string) $nis !== (string) $user->nis) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Anda tidak memiliki izin melihat data siswa lain.',
+            ], 403);
+        }
+
+        $murid = Murid::with(['kelas', 'tahunAjaran'])->where('nis', $nis)->first();
+
+        return $this->authorizeStudentDetailResponse(
+            $user,
+            $murid,
+            'Murid dengan NIS tersebut tidak ditemukan',
+            'Data murid berhasil diambil'
+        );
+    }
+
+    /**
+     * Mendapatkan status absensi hari ini untuk murid yang terautentikasi.
+     */
+    public function getTodayStatus(Request $request)
+    {
+        $user = $request->user() ?? Auth::user();
+        if (!$user) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Unauthenticated',
+            ], 401);
+        }
+
+        if ($user instanceof Murid) {
+            $murid = $user->load('kelas');
+        } elseif ($user instanceof User && !empty($user->nip)) {
+            $murid = Murid::with('kelas')->where('nis', $user->nip)->first();
+            if (!$murid) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'Data murid tidak ditemukan',
+                ], 404);
+            }
+        } else {
+            return response()->json([
+                'success' => false,
+                'message' => 'Endpoint ini hanya untuk murid.',
+            ], 403);
+        }
+
+        $now = Carbon::now('Asia/Jakarta');
+        $today = $now->toDateString();
+        $tahunAjaranId = TahunAjaran::getActive()?->id ?? $murid->tahun_ajaran_id;
+
+        $absensi = Absensi::where('murid_id', $murid->id)
+            ->whereDate('tanggal', $today)
+            ->when($tahunAjaranId, fn ($q) => $q->where('tahun_ajaran_id', $tahunAjaranId))
+            ->first();
+
+        if ($absensi) {
+            $status = strtolower((string) $absensi->status);
+        } else {
+            $status = $now->hour < 10 ? 'belum_absen' : 'alpha';
         }
 
         return response()->json([
             'success' => true,
-            'data'    => new MuridResource($murid),
-            'message' => 'Data murid berhasil diambil',
+            'data' => [
+                'murid_id' => $murid->id,
+                'nama' => $murid->nama,
+                'nis' => $murid->nis,
+                'kelas' => $murid->kelas ? [
+                    'id' => $murid->kelas->id,
+                    'nama_kelas' => $murid->kelas->nama_kelas,
+                    'tingkat' => $murid->kelas->tingkat ?? null,
+                ] : null,
+                'tanggal' => $today,
+                'status' => $status,
+                'waktu_absen' => $absensi
+                    ? Absensi::formatWibTime($absensi->waktu_absen ?: $absensi->jam_datang, 'H:i:s')
+                    : null,
+                'foto_path' => $absensi?->bukti,
+            ],
         ]);
-    }
-
-    /**
-     * Mendapatkan status absensi hari ini.
-     *
-     * @return \Illuminate\Http\JsonResponse
-     */
-    public function getTodayStatus()
-    {
-        try {
-            $user = Auth::user();
-            $murid = Murid::with('kelas')->where('nis', $user->nip)->first();
-            
-            if (!$murid) {
-                // Return sample data if murid not found
-                return response()->json([
-                    'success' => true,
-                    'data' => [
-                        'murid_id' => 1,
-                        'nama' => $user->name,
-                        'nis' => $user->nip,
-                        'kelas' => [
-                            'id' => 1,
-                            'nama_kelas' => 'XII RPL 1',
-                            'tingkat' => 'XII'
-                        ],
-                        'tanggal' => now()->format('Y-m-d'),
-                        'status' => 'alpha', // Default to alpha for students who haven't attended
-                        'waktu_absen' => null,
-                        'foto_path' => null,
-                    ]
-                ]);
-            }
-
-            $today = now()->format('Y-m-d');
-            $absensi = Absensi::where('murid_id', $murid->id)
-                             ->whereDate('tanggal', $today)
-                             ->first();
-
-            // Determine status based on whether student has attended or not
-            $status = 'alpha'; // Default status is alpha
-            if ($absensi) {
-                $status = strtolower($absensi->status);
-            } else {
-                // Check if it's still early in the day (before 10 AM)
-                $currentHour = now('Asia/Jakarta')->hour;
-                if ($currentHour < 10) {
-                    $status = 'belum_absen'; // Still time to attend
-                } else {
-                    $status = 'alpha'; // Past attendance time, mark as alpha
-                }
-            }
-
-            return response()->json([
-                'success' => true,
-                'data' => [
-                    'murid_id' => $murid->id,
-                    'nama' => $murid->nama,
-                    'nis' => $murid->nis,
-                    'kelas' => $murid->kelas ? [
-                        'id' => $murid->kelas->id,
-                        'nama_kelas' => $murid->kelas->nama_kelas,
-                        'tingkat' => $murid->kelas->tingkat ?? 'XII'
-                    ] : [
-                        'id' => 1,
-                        'nama_kelas' => 'XII RPL 1',
-                        'tingkat' => 'XII'
-                    ],
-                    'tanggal' => $today,
-                    'status' => $status,
-                    'waktu_absen' => $absensi ? $absensi->waktu_absen : null,
-                    'foto_path' => $absensi ? $absensi->foto_path : null,
-                ]
-            ]);
-        } catch (\Exception $e) {
-            return response()->json([
-                'success' => false,
-                'message' => 'Error: ' . $e->getMessage()
-            ], 500);
-        }
     }
 }

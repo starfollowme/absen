@@ -2,6 +2,7 @@
 
 namespace App\Http\Middleware;
 
+use App\Models\Admin;
 use App\Models\Guru;
 use App\Models\GuruMapelAssignment;
 use App\Models\TahunAjaran;
@@ -14,47 +15,55 @@ class EnsureTeacherCanTeach
     public function handle(Request $request, Closure $next)
     {
         $user = $request->user();
-        $kelasId = (int) ($request->route('id_kelas') ?? $request->get('kelas_id'));
-
-        if (!$user || !$kelasId) {
-            return response()->json(['success' => false, 'message' => 'Unauthorized'], 401);
+        if (!$user) {
+            return response()->json(['success' => false, 'message' => 'Unauthenticated'], 401);
         }
 
-        // Jika user adalah Guru model baru
+        $kelasId = (int) ($request->route('id_kelas') ?? $request->input('id_kelas') ?? $request->input('kelas_id'));
+        if ($kelasId <= 0) {
+            return response()->json(['success' => false, 'message' => 'ID Kelas diperlukan'], 400);
+        }
+
+        if ($user instanceof Admin) {
+            return $next($request);
+        }
+
         if ($user instanceof Guru) {
             $active = TahunAjaran::getActive();
-            $tahunId = $active?->id;
-
-            // 1) wali kelas aktif
-            $isWali = false;
-            if ($tahunId) {
-                $isWali = WaliKelasAssignment::where('guru_id', $user->id)
-                    ->where('kelas_id', $kelasId)
-                    ->where('tahun_ajaran_id', $tahunId)
-                    ->where('is_active', true)
-                    ->where('is_hibernated', false)
-                    ->exists();
+            if (!$active) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'Tahun ajaran aktif tidak ditemukan.',
+                ], 403);
             }
 
-            // 2) penugasan mapel aktif
-            $hasAssignment = GuruMapelAssignment::where('guru_id', $user->id)
+            $isWali = WaliKelasAssignment::where('guru_id', $user->id)
                 ->where('kelas_id', $kelasId)
-                ->when($tahunId, fn($q) => $q->where('tahun_ajaran_id', $tahunId))
+                ->where('tahun_ajaran_id', $active->id)
+                ->where('is_active', true)
+                ->where('is_hibernated', false)
+                ->exists();
+
+            $hasAssignment = $isWali || GuruMapelAssignment::where('guru_id', $user->id)
+                ->where('kelas_id', $kelasId)
+                ->where('tahun_ajaran_id', $active->id)
                 ->where('is_active', true)
                 ->exists();
 
-            if ($isWali || $hasAssignment) {
+            if ($hasAssignment) {
                 return $next($request);
             }
 
             return response()->json([
                 'success' => false,
-                'message' => 'Anda tidak memiliki penugasan aktif untuk kelas ini.'
+                'message' => 'Anda tidak memiliki penugasan aktif untuk kelas ini.',
             ], 403);
         }
 
-        // Legacy user tipe lain: izinkan saja untuk kompatibilitas
-        return $next($request);
+        return response()->json([
+            'success' => false,
+            'message' => 'Akses ditolak.',
+        ], 403);
     }
 }
 

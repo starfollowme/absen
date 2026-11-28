@@ -62,7 +62,7 @@ class Murid extends Authenticatable
      */
     public function setPasswordAttribute($value)
     {
-        if (!empty($value) && !Str::startsWith($value, '$2y$')) {
+        if (!empty($value) && !Str::startsWith($value, '$2y$') && !Hash::isHashed($value)) {
             $this->attributes['password'] = Hash::make($value);
         } else {
             $this->attributes['password'] = $value;

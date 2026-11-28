@@ -123,7 +123,6 @@ Route::middleware(['auth:sanctum'])->group(function () {
         // Data kelas & murid dalam kelas walikelas
         Route::get('/kelas',        [KelasController::class, 'index']);
         Route::get('/students',     [WaliKelasController::class, 'getStudentsInClass']);
-        Route::put('/change-password', [WaliKelasController::class, 'changePassword']);
 
         // Absensi rekap walikelas
         Route::get('/attendance/daily',   [WaliKelasController::class, 'getDailyAttendance']);
@@ -158,6 +157,7 @@ Route::middleware(['auth:sanctum'])->group(function () {
         Route::post('/upload-bukti',   [AbsensiController::class, 'uploadBukti']);
         Route::get('/detail/{id}',     [AbsensiController::class, 'getDetail'])->whereNumber('id');
         Route::put('/update/{id}',     [AbsensiController::class, 'update'])->whereNumber('id');
+        Route::put('/{id}',            [AbsensiController::class, 'update'])->whereNumber('id');
         Route::post('/manual',         [AbsensiController::class, 'absensiManual']);
         Route::get('/stats',           [AbsensiController::class, 'getStats']);           // jika ada
         Route::get('/stats/monthly',   [AbsensiController::class, 'getMonthlyStats']);    // jika ada

@@ -20,6 +20,7 @@ return Application::configure(basePath: dirname(__DIR__))
             'murid.auth' => \App\Http\Middleware\MuridAuth::class,
             'admin.auth' => \App\Http\Middleware\AdminAuth::class,
             'guru.auth' => \App\Http\Middleware\GuruAuth::class,
+            'canTeach' => \App\Http\Middleware\EnsureTeacherCanTeach::class,
         ]);
     })
     ->withExceptions(function (Exceptions $exceptions) {

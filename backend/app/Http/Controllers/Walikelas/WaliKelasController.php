@@ -42,31 +42,30 @@ class WaliKelasController extends Controller
      */
     private function getUserKelas($user)
     {
+        if (!($user instanceof Guru)) {
+            return null;
+        }
+
         $activeYear = TahunAjaran::getActive();
         if (!$activeYear) {
             return null;
         }
 
-        // Cari assignment aktif sesuai tipe token (Guru baru atau User legacy)
-        $query = WaliKelasAssignment::query()
+        $assignments = WaliKelasAssignment::query()
+            ->where('guru_id', $user->id)
             ->where('tahun_ajaran_id', $activeYear->id)
             ->where('is_active', true)
             ->where('is_hibernated', false)
-            ->with(['kelas.murid']);
+            ->with(['kelas' => function ($q) {
+                $q->with(['murid' => fn ($mq) => $mq->active()]);
+            }])
+            ->get();
 
-        if ($user instanceof Guru) {
-            $query->where('guru_id', $user->id);
-        } else {
-            // legacy fallback
-            $query->where('user_id', $user->id);
-        }
-
-        $assignments = $query->get();
         if ($assignments->isEmpty()) {
             return null;
         }
 
-        // Ambil kelas dengan jumlah murid terbanyak
+        // Ambil kelas dengan jumlah murid aktif terbanyak
         return $assignments->sortByDesc(function ($a) {
             return $a->kelas?->murid?->count() ?? 0;
         })->first()->kelas;
@@ -104,7 +103,7 @@ class WaliKelasController extends Controller
                 'success' => true,
                 'user' => [
                     'id' => $user->id,
-                    'name' => ($user instanceof Guru) ? $user->nama : $user->name,
+                    'name' => $user->nama ?? $user->name,
                     'nip' => $user->nip,
                     'role' => ($user instanceof Guru) ? ($user->is_wali_kelas ? 'walikelas' : 'guru') : 'guru',
                     'kelas' => $kelas ? [
@@ -138,20 +137,17 @@ class WaliKelasController extends Controller
                 ], 403);
             }
 
-            // Get students in this class
-            $students = $kelas->murid()->get();
+            // Get active students in this class
+            $students = $kelas->murid()->active()->orderBy('nama')->get();
 
-            $studentsData = $students->map(function($murid) {
-                // Mapping user account (legacy): gunakan nip == nis jika ada
-                $userAccount = User::where('nip', $murid->nis)->first();
-
+            $studentsData = $students->map(function ($murid) {
                 return [
                     'id' => $murid->id,
                     'nis' => $murid->nis,
                     'nama' => $murid->nama,
-                    'user_id' => $userAccount?->id,
-                    'user_name' => $userAccount?->name,
-                    'kelas_id' => $murid->kelas_id
+                    'user_id' => null,
+                    'user_name' => null,
+                    'kelas_id' => $murid->kelas_id,
                 ];
             });
 
@@ -161,8 +157,8 @@ class WaliKelasController extends Controller
                 'kelas' => [
                     'id' => $kelas->id,
                     'nama_kelas' => $kelas->nama_kelas,
-                    'tingkat' => substr($kelas->nama_kelas, 0, 2) // Extract tingkat from nama_kelas
-                ]
+                    'tingkat' => $kelas->tingkat ?: substr($kelas->nama_kelas, 0, 2),
+                ],
             ]);
         } catch (\Exception $e) {
             Log::error('Error in getStudentsInClass: ' . $e->getMessage());
@@ -192,11 +188,12 @@ class WaliKelasController extends Controller
             $tanggal = $request->get('tanggal', $today->format('Y-m-d'));
             $requestedDate = Carbon::parse($tanggal, 'Asia/Jakarta')->startOfDay();
             
-            // Get all students in class
-            $students = $kelas->murid()->get();
+            // Get active students in class
+            $students = $kelas->murid()->active()->orderBy('nama')->get();
             
             // Get attendance records for the date
             $attendanceRecords = Absensi::whereIn('murid_id', $students->pluck('id'))
+                ->when($kelas->tahun_ajaran_id, fn ($q) => $q->where('tahun_ajaran_id', $kelas->tahun_ajaran_id))
                 ->whereDate('tanggal', $tanggal)
                 ->get()
                 ->keyBy('murid_id');
@@ -316,8 +313,11 @@ class WaliKelasController extends Controller
             $status = $request->get('status'); // 'izin' or 'sakit'
             $tanggal = $request->get('tanggal');
             
+            $activeStudentIds = $kelas->murid()->active()->pluck('id');
+
             $query = Absensi::with(['murid'])
-                ->whereIn('murid_id', $kelas->murid()->pluck('id'))
+                ->whereIn('murid_id', $activeStudentIds)
+                ->when($kelas->tahun_ajaran_id, fn ($q) => $q->where('tahun_ajaran_id', $kelas->tahun_ajaran_id))
                 ->where(function($q) {
                     $q->whereIn('status', ['izin', 'sakit', 'Izin', 'Sakit']);
                 })
@@ -396,8 +396,11 @@ class WaliKelasController extends Controller
             $muridId = $request->get('murid_id');
             $status = $request->get('status');
             
+            $activeStudentIds = $kelas->murid()->active()->pluck('id');
+
             $query = Absensi::with(['murid'])
-                ->whereIn('murid_id', $kelas->murid()->pluck('id'))
+                ->whereIn('murid_id', $activeStudentIds)
+                ->when($kelas->tahun_ajaran_id, fn ($q) => $q->where('tahun_ajaran_id', $kelas->tahun_ajaran_id))
                 ->whereMonth('tanggal', $bulan)
                 ->whereYear('tanggal', $tahun);
 
@@ -471,7 +474,10 @@ class WaliKelasController extends Controller
             $bulan = $request->get('bulan', $now->month);
             $tahun = $request->get('tahun', $now->year);
             
-            $attendanceRecords = Absensi::whereIn('murid_id', $kelas->murid()->pluck('id'))
+            $students = $kelas->murid()->active()->orderBy('nama')->get();
+
+            $attendanceRecords = Absensi::whereIn('murid_id', $students->pluck('id'))
+                ->when($kelas->tahun_ajaran_id, fn ($q) => $q->where('tahun_ajaran_id', $kelas->tahun_ajaran_id))
                 ->whereMonth('tanggal', $bulan)
                 ->whereYear('tanggal', $tahun)
                 ->get();
@@ -497,7 +503,7 @@ class WaliKelasController extends Controller
             ];
 
             // Per student stats with case-insensitive handling
-            $studentStats = $kelas->murid()->get()->map(function($murid) use ($attendanceRecords) {
+            $studentStats = $students->map(function($murid) use ($attendanceRecords) {
                 $muridRecords = $attendanceRecords->where('murid_id', $murid->id);
                 
                 return [
@@ -553,6 +559,10 @@ class WaliKelasController extends Controller
             return response()->json(['success' => false, 'message' => 'Unauthenticated'], 401);
         }
 
+        if (!($user instanceof Guru) && !($user instanceof User)) {
+            return response()->json(['success' => false, 'message' => 'Akses ditolak. Hanya untuk guru/wali kelas.'], 403);
+        }
+
         $validator = Validator::make($request->all(), [
             'current_password' => 'required|string',
             'new_password' => 'required|string|min:6|confirmed',
@@ -567,15 +577,15 @@ class WaliKelasController extends Controller
         }
 
         // Check current password
-        if (!Hash::check($request->current_password, $user->password)) {
+        if (empty($user->password) || !Hash::check($request->current_password, $user->password)) {
             return response()->json([
                 'success' => false,
                 'message' => 'Password saat ini tidak sesuai'
             ], 400);
         }
 
-        // Update password
-        $user->password = Hash::make($request->new_password);
+        // Model mutator handles hashing; pass plaintext directly to avoid double-hashing.
+        $user->password = $request->new_password;
         $user->save();
 
         return response()->json([

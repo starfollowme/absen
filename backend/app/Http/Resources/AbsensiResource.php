@@ -15,9 +15,9 @@ class AbsensiResource extends JsonResource
 
         return [
             'absensi_id' => $this->id,
-            'nis' => $this->murid->nis,
-            'nama' => $this->murid->nama,
-            'kelas' => $this->murid->kelas->nama_kelas,
+            'nis' => $this->murid?->nis,
+            'nama' => $this->murid?->nama,
+            'kelas' => $this->murid?->kelas?->nama_kelas,
             'waktu' => Absensi::formatWibTime($this->waktu_absen ?: $this->jam_datang, 'H:i:s'),
             'tanggal' => $this->tanggal,
             'status' => strtolower($this->status),

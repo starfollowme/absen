@@ -141,6 +141,10 @@ class WalikelasAuthController extends Controller
             return response()->json(['success' => false, 'message' => 'Unauthenticated'], 401);
         }
 
+        if (!($user instanceof Guru) && !($user instanceof \App\Models\User)) {
+            return response()->json(['success' => false, 'message' => 'Akses ditolak. Hanya untuk guru/wali kelas.'], 403);
+        }
+
         $validator = Validator::make($request->all(), [
             'current_password' => 'required|string',
             'new_password' => 'required|string|min:6|confirmed',
@@ -162,8 +166,8 @@ class WalikelasAuthController extends Controller
             ], 400);
         }
 
-        // Update password
-        $user->password = Hash::make($request->new_password);
+        // Model mutator handles hashing; pass plaintext directly to avoid double-hashing.
+        $user->password = $request->new_password;
         $user->save();
 
         return response()->json([

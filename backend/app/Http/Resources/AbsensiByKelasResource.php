@@ -2,10 +2,9 @@
 
 namespace App\Http\Resources;
 
+use App\Models\Absensi;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
-use Illuminate\Support\Facades\Storage;
-use Carbon\Carbon;
 
 class AbsensiByKelasResource extends JsonResource
 {
@@ -30,9 +29,9 @@ class AbsensiByKelasResource extends JsonResource
 
             // Field absensi harian (bisa null kalau belum ada)
             'tanggal'    => $record ? (string) $record->tanggal : null,
-            // 'waktu' adalah alias dari jam_datang (format HH:mm:ss)
-            'waktu'      => ($record && $record->jam_datang)
-                                ? Carbon::parse($record->jam_datang)->format('H:i:s')
+            // 'waktu' terformat WIB (HH:mm:ss) dari waktu_absen atau jam_datang
+            'waktu'      => $record
+                                ? Absensi::formatWibTime($record->waktu_absen ?: $record->jam_datang, 'H:i:s')
                                 : null,
             'status'     => $record ? $record->status : null,
             'keterangan' => $record ? $record->keterangan : null,
