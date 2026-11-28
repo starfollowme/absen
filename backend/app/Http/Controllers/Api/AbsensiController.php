@@ -4,12 +4,16 @@ namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
 use Illuminate\Http\Request;
+use App\Models\Admin;
 use App\Models\Murid;
 use App\Models\Guru;
 use App\Models\Absensi;
 use App\Models\Kelas;
 use App\Models\TahunAjaran;
+use App\Models\WaliKelasAssignment;
+use App\Models\GuruMapelAssignment;
 use Carbon\Carbon;
+use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Facades\Log;
@@ -18,6 +22,72 @@ use App\Http\Resources\AbsensiByKelasResource;
 
 class AbsensiController extends Controller
 {
+    /**
+     * Check whether the authenticated actor may manage attendance for the given student.
+     */
+    private function canManageStudentAttendance($user, Murid $murid): bool
+    {
+        if ($user instanceof Admin) {
+            return true;
+        }
+
+        if (!($user instanceof Guru) || !$murid->kelas_id) {
+            return false;
+        }
+
+        $activeYear = TahunAjaran::getActive();
+        if (!$activeYear) {
+            return false;
+        }
+
+        $isWaliKelas = WaliKelasAssignment::where('guru_id', $user->id)
+            ->where('kelas_id', $murid->kelas_id)
+            ->where('tahun_ajaran_id', $activeYear->id)
+            ->where('is_active', true)
+            ->where('is_hibernated', false)
+            ->exists();
+
+        if ($isWaliKelas) {
+            return true;
+        }
+
+        return GuruMapelAssignment::where('guru_id', $user->id)
+            ->where('kelas_id', $murid->kelas_id)
+            ->where('tahun_ajaran_id', $activeYear->id)
+            ->where('is_active', true)
+            ->exists();
+    }
+
+    /**
+     * Resolve active academic year ID or fall back to the student's academic year ID.
+     */
+    private function resolveTahunAjaranId(Murid $murid): ?int
+    {
+        return TahunAjaran::getActive()?->id ?? $murid->tahun_ajaran_id;
+    }
+
+    /**
+     * Determine whether a student is active and not hibernated.
+     */
+    private function isStudentActive(Murid $murid): bool
+    {
+        return ($murid->status ?? 'aktif') === 'aktif' && !(bool) $murid->is_hibernated;
+    }
+
+    /**
+     * Standardized validation response when no academic year can be resolved.
+     */
+    private function missingAcademicYearResponse()
+    {
+        return response()->json([
+            'success' => false,
+            'message' => 'Tahun ajaran aktif tidak ditemukan.',
+            'errors' => [
+                'tahun_ajaran_id' => ['Tahun ajaran aktif tidak ditemukan.'],
+            ],
+        ], 422);
+    }
+
     /**
      * Get the daily attendance list for a specific class.
      */
@@ -85,23 +155,30 @@ class AbsensiController extends Controller
         }
 
         $user = $request->user();
-        
+
+        if (!$user) {
+            return response()->json([
+                'success' => false,
+                'message' => 'User tidak terautentikasi.',
+            ], 401);
+        }
+
         // Find the student by NIS
         $murid = Murid::where('nis', $nis)->first();
 
         if (!$murid) {
             return response()->json([
-                'success' => false, 
-                'message' => 'Murid dengan NIS tersebut tidak ditemukan.'
+                'success' => false,
+                'message' => 'Murid dengan NIS tersebut tidak ditemukan.',
             ], 404);
         }
 
         // Batasi jika token milik murid: hanya boleh scan NIS sendiri
-        if ($user instanceof \App\Models\Murid) {
+        if ($user instanceof Murid) {
             if ($user->nis !== $nis) {
                 return response()->json([
                     'success' => false,
-                    'message' => 'NIS yang di-scan tidak sesuai dengan akun yang login.'
+                    'message' => 'NIS yang di-scan tidak sesuai dengan akun yang login.',
                 ], 403);
             }
         } elseif ($user instanceof \App\Models\User) {
@@ -111,59 +188,57 @@ class AbsensiController extends Controller
                 if ($userMurid && $userMurid->nis !== $nis) {
                     return response()->json([
                         'success' => false,
-                        'message' => 'NIS yang di-scan tidak sesuai dengan akun yang login.'
+                        'message' => 'NIS yang di-scan tidak sesuai dengan akun yang login.',
                     ], 403);
                 }
             }
         }
 
-    $today = Carbon::today('Asia/Jakarta');
-    $existingAbsensi = Absensi::where('murid_id', $murid->id)
-                  ->whereDate('tanggal', $today->toDateString())
-                  ->first();
+        if (!$this->isStudentActive($murid)) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Siswa tidak aktif atau sudah lulus sehingga tidak dapat melakukan absensi.',
+            ], 403);
+        }
+
+        $tahunAjaranId = $this->resolveTahunAjaranId($murid);
+        if (!$tahunAjaranId) {
+            return $this->missingAcademicYearResponse();
+        }
+
+        $today = Carbon::today('Asia/Jakarta');
+        $existingAbsensi = Absensi::where('murid_id', $murid->id)
+            ->whereDate('tanggal', $today->toDateString())
+            ->first();
 
         if ($existingAbsensi) {
             return response()->json([
-                'success' => false, 
+                'success' => false,
                 'message' => 'Murid sudah melakukan absen hari ini.',
                 'data' => [
                     'existing_record' => [
                         'status' => $existingAbsensi->status,
                         'jam_datang' => $existingAbsensi->jam_datang,
-                        'tanggal' => $existingAbsensi->tanggal
-                    ]
-                ]
+                        'tanggal' => $existingAbsensi->tanggal,
+                    ],
+                ],
             ], 409);
         }
 
-    $jam_datang = Carbon::now('Asia/Jakarta');
+        $jam_datang = Carbon::now('Asia/Jakarta');
         // Gunakan ambang keterlambatan terpadu (06:30)
-        $status = \App\Models\Absensi::statusFromCheckInTime($jam_datang);
+        $status = Absensi::statusFromCheckInTime($jam_datang);
 
         $absenData = [
-            'murid_id'   => $murid->id,
-            'tanggal'    => $today->toDateString(),
+            'murid_id' => $murid->id,
+            'guru_id' => $user instanceof Guru ? $user->id : null,
+            'tahun_ajaran_id' => $tahunAjaranId,
+            'tanggal' => $today->toDateString(),
             'jam_datang' => $jam_datang->format('H:i:s'),
-            'waktu_absen' => $jam_datang->format('H:i:s'), // Add waktu_absen field
-            'status'     => $status,
+            'waktu_absen' => $jam_datang->format('H:i:s'),
+            'status' => $status,
             'keterangan' => 'Absen melalui pemindaian QR',
         ];
-
-        // Set guru_id jika token milik Guru; jika murid, biarkan null (schema harus mengizinkan)
-        if ($user instanceof Guru) {
-            $absenData['guru_id'] = $user->id;
-        } elseif (!$user) {
-            return response()->json([
-                'success' => false,
-                'message' => 'User tidak terautentikasi.'
-            ], 401);
-        }
-
-        // Set tahun_ajaran_id aktif jika kolom tersedia
-        $active = TahunAjaran::getActive();
-        if ($active) {
-            $absenData['tahun_ajaran_id'] = $active->id;
-        }
 
         try {
             $absen = Absensi::create($absenData);
@@ -171,12 +246,12 @@ class AbsensiController extends Controller
 
             // Tentukan dashboard tujuan untuk aplikasi (guru vs walikelas)
             $nextDashboard = 'guru';
-            if ($user instanceof \App\Models\Guru) {
+            if ($user instanceof Guru) {
                 $isWalikelas = $user->is_wali_kelas ?? false;
                 try {
-                    $active = \App\Models\TahunAjaran::getActive();
+                    $active = TahunAjaran::getActive();
                     if ($active) {
-                        $hasAssign = \App\Models\WaliKelasAssignment::where('guru_id', $user->id)
+                        $hasAssign = WaliKelasAssignment::where('guru_id', $user->id)
                             ->where('tahun_ajaran_id', $active->id)
                             ->where('is_active', true)
                             ->where('is_hibernated', false)
@@ -198,22 +273,38 @@ class AbsensiController extends Controller
                         'id' => $murid->id,
                         'nis' => $murid->nis,
                         'nama' => $murid->nama,
-                        'kelas' => $murid->kelas->nama_kelas ?? null
+                        'kelas' => $murid->kelas->nama_kelas ?? null,
                     ],
                     'absensi' => [
                         'tanggal' => $absen->tanggal,
                         'jam_datang' => $absen->jam_datang,
                         'waktu_absen' => $absen->waktu_absen,
                         'status' => $absen->status,
-                        'keterangan' => $absen->keterangan
-                    ]
+                        'keterangan' => $absen->keterangan,
+                    ],
                 ],
-                'next_dashboard' => $nextDashboard
+                'next_dashboard' => $nextDashboard,
             ], 201);
+        } catch (UniqueConstraintViolationException $e) {
+            $existing = Absensi::where('murid_id', $murid->id)
+                ->whereDate('tanggal', $today->toDateString())
+                ->first();
+
+            return response()->json([
+                'success' => false,
+                'message' => 'Murid sudah melakukan absen hari ini.',
+                'data' => [
+                    'existing_record' => $existing ? [
+                        'status' => $existing->status,
+                        'jam_datang' => $existing->jam_datang,
+                        'tanggal' => $existing->tanggal,
+                    ] : null,
+                ],
+            ], 409);
         } catch (\Exception $e) {
             return response()->json([
                 'success' => false,
-                'message' => 'Gagal menyimpan data absensi: ' . $e->getMessage()
+                'message' => 'Gagal menyimpan data absensi: ' . $e->getMessage(),
             ], 500);
         }
     }
@@ -242,16 +333,40 @@ class AbsensiController extends Controller
             'keterangan' => 'nullable|string|max:255',
         ]);
 
-        $absensi = Absensi::find($id_absensi);
+        $absensi = Absensi::with('murid')->find($id_absensi);
 
-        if (!$absensi) {
-            return response()->json(['message' => 'Absensi record not found'], 404);
+        if (!$absensi || !$absensi->murid) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Absensi record not found',
+            ], 404);
+        }
+
+        $user = $request->user();
+        if (!$this->canManageStudentAttendance($user, $absensi->murid)) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Anda tidak memiliki izin untuk mengubah absensi siswa ini.',
+            ], 403);
+        }
+
+        if (!$absensi->tahun_ajaran_id) {
+            $tahunAjaranId = $this->resolveTahunAjaranId($absensi->murid);
+            if (!$tahunAjaranId) {
+                return $this->missingAcademicYearResponse();
+            }
+            $absensi->tahun_ajaran_id = $tahunAjaranId;
+        }
+
+        if ($user instanceof Guru) {
+            $absensi->guru_id = $user->id;
         }
 
         // Terapkan aturan terlambat 06:30 ketika memilih "Hadir"
+        $now = Carbon::now('Asia/Jakarta');
         $incomingStatus = $request->status;
         if ($incomingStatus === 'Hadir') {
-            $incomingStatus = Absensi::statusFromCheckInTime(Carbon::now('Asia/Jakarta'));
+            $incomingStatus = Absensi::statusFromCheckInTime($now);
         }
         $absensi->status = $incomingStatus;
         $absensi->keterangan = $request->keterangan ?? $absensi->keterangan;
@@ -260,16 +375,16 @@ class AbsensiController extends Controller
         if (in_array($incomingStatus, ['Hadir', 'Terlambat'])) {
             // Jangan ganggu jam_datang jika sudah ada; jika kosong, isi dengan sekarang
             if (!$absensi->jam_datang) {
-                $absensi->jam_datang = Carbon::now('Asia/Jakarta')->format('H:i:s');
+                $absensi->jam_datang = $now->format('H:i:s');
             }
             if (!$absensi->waktu_absen) {
-                $absensi->waktu_absen = Carbon::now('Asia/Jakarta')->format('H:i:s');
+                $absensi->waktu_absen = $now->format('H:i:s');
             }
         } else {
             // Izin/Sakit/Alpha: kosongkan jam_datang; set waktu_absen bila belum ada
             $absensi->jam_datang = null;
             if (in_array($incomingStatus, ['Izin', 'Sakit']) && !$absensi->waktu_absen) {
-                $absensi->waktu_absen = Carbon::now('Asia/Jakarta')->format('H:i:s');
+                $absensi->waktu_absen = $now->format('H:i:s');
             }
         }
 
@@ -278,7 +393,7 @@ class AbsensiController extends Controller
         return response()->json([
             'status' => true,
             'message' => 'Absensi berhasil diperbarui.',
-            'data' => new AbsensiResource($absensi->load(['murid.kelas']))
+            'data' => new AbsensiResource($absensi->load(['murid.kelas'])),
         ]);
     }
 
@@ -293,8 +408,30 @@ class AbsensiController extends Controller
             'keterangan' => 'nullable|string',
         ]);
 
-    $today = Carbon::today('Asia/Jakarta');
-    $now = Carbon::now('Asia/Jakarta');
+        $user = $request->user();
+        $murid = Murid::findOrFail($request->murid_id);
+
+        if (!$this->canManageStudentAttendance($user, $murid)) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Anda tidak memiliki izin untuk mengelola absensi siswa ini.',
+            ], 403);
+        }
+
+        if (!$this->isStudentActive($murid)) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Siswa tidak aktif atau sudah lulus.',
+            ], 422);
+        }
+
+        $tahunAjaranId = $this->resolveTahunAjaranId($murid);
+        if (!$tahunAjaranId) {
+            return $this->missingAcademicYearResponse();
+        }
+
+        $today = Carbon::today('Asia/Jakarta');
+        $now = Carbon::now('Asia/Jakarta');
 
         // Terapkan aturan terlambat 06:30 jika status yang dikirim "Hadir"
         $finalStatus = $request->status === 'Hadir'
@@ -303,13 +440,15 @@ class AbsensiController extends Controller
 
         $absensi = Absensi::updateOrCreate(
             [
-                'murid_id' => $request->murid_id,
-                'tanggal'  => $today->toDateString(),
+                'murid_id' => $murid->id,
+                'tanggal' => $today->toDateString(),
             ],
             [
-                'user_id'    => Auth::id(),
-                'status'     => $finalStatus,
-                'jam_datang' => (in_array($finalStatus, ['Hadir', 'Terlambat'])) ? $now->format('H:i:s') : null,
+                'guru_id' => $user instanceof Guru ? $user->id : null,
+                'tahun_ajaran_id' => $tahunAjaranId,
+                'status' => $finalStatus,
+                'jam_datang' => in_array($finalStatus, ['Hadir', 'Terlambat']) ? $now->format('H:i:s') : null,
+                'waktu_absen' => $now->format('H:i:s'),
                 'keterangan' => $request->keterangan,
             ]
         )->load(['murid.kelas']);
@@ -317,7 +456,7 @@ class AbsensiController extends Controller
         return response()->json([
             'status' => true,
             'message' => 'Absensi berhasil disimpan.',
-            'data' => new AbsensiResource($absensi)
+            'data' => new AbsensiResource($absensi),
         ], 201);
     }
 
@@ -335,7 +474,7 @@ class AbsensiController extends Controller
 
             $user = $request->user();
             // Support token milik Murid (baru) maupun User legacy
-            if ($user instanceof \App\Models\Murid) {
+            if ($user instanceof Murid) {
                 $murid = $user;
             } else {
                 $murid = Murid::where('nis', $user->nip ?? null)->first();
@@ -346,6 +485,18 @@ class AbsensiController extends Controller
                     'success' => false,
                     'message' => 'Data murid tidak ditemukan',
                 ], 404);
+            }
+
+            if (!$this->isStudentActive($murid)) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'Siswa tidak aktif atau sudah lulus.',
+                ], 403);
+            }
+
+            $tahunAjaranId = $this->resolveTahunAjaranId($murid);
+            if (!$tahunAjaranId) {
+                return $this->missingAcademicYearResponse();
             }
 
             // Generate a unique filename
@@ -373,14 +524,15 @@ class AbsensiController extends Controller
                     'tanggal' => $today->toDateString(),
                 ],
                 [
-                    'status'     => ucfirst(strtolower($request->jenis)), // Convert to proper case: Izin, Sakit
+                    'status' => ucfirst(strtolower($request->jenis)), // Convert to proper case: Izin, Sakit
                     'keterangan' => $request->keterangan,
                     'jam_datang' => null,
                     // kolom guru_id dikosongkan untuk upload oleh murid
-                    'guru_id'    => null,
-                    'bukti'      => $path,
+                    'guru_id' => null,
+                    'tahun_ajaran_id' => $tahunAjaranId,
+                    'bukti' => $path,
                     // Rekam waktu saat bukti diupload agar tampil pada dashboard
-                    'waktu_absen'=> $now->format('H:i:s'),
+                    'waktu_absen' => $now->format('H:i:s'),
                 ]
             )->load(['murid.kelas']);
 

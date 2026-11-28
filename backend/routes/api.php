@@ -41,16 +41,6 @@ Route::get('/ping', function () {
     ]);
 });
 
-// Debug endpoint for configuration
-Route::get('/debug-config', function () {
-    return response()->json([
-        'success' => true,
-        'app_url' => config('app.url'),
-        'timestamp' => now()->toISOString(),
-        'recent_bukti' => \App\Models\Absensi::whereNotNull('bukti')->latest()->take(2)->pluck('bukti'),
-    ]);
-});
-
 // Auth umum (opsional, untuk kompatibilitas lama aplikasi admin)
 Route::prefix('auth')->group(function () {
     Route::post('/login',  [AuthController::class, 'login']); // Universal login for all user types
@@ -73,6 +63,16 @@ Route::post('/auth/murid-login', [MuridAuthController::class, 'login']);
 // PROTECTED (butuh token Sanctum)
 // ===================
 Route::middleware(['auth:sanctum'])->group(function () {
+
+    // Debug endpoint for configuration (authenticated only)
+    Route::get('/debug-config', function () {
+        return response()->json([
+            'success' => true,
+            'app_url' => config('app.url'),
+            'timestamp' => now()->toISOString(),
+            'recent_bukti' => \App\Models\Absensi::whereNotNull('bukti')->latest()->take(2)->pluck('bukti'),
+        ]);
+    });
 
     // ---- Auth umum (kompatibilitas lama admin) ----
     Route::prefix('auth')->group(function () {
