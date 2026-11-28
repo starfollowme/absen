@@ -33,6 +33,7 @@ class Murid extends Authenticatable
         'alamat',
         'jenis_kelamin',
         'is_hibernated',
+        'status',
     ];
     
     protected $hidden = [
@@ -157,11 +158,12 @@ class Murid extends Authenticatable
     }
     
     /**
-     * Scope untuk murid yang aktif (tidak hibernasi)
+     * Scope untuk murid yang aktif (status aktif dan tidak hibernasi)
      */
     public function scopeActive(Builder $query): Builder
     {
-        return $query->where('is_hibernated', false);
+        return $query->where('status', 'aktif')
+            ->where('is_hibernated', false);
     }
     
     /**
@@ -178,7 +180,7 @@ class Murid extends Authenticatable
      */
     public function getIsActiveAttribute()
     {
-        return !$this->is_hibernated;
+        return !$this->is_hibernated && ($this->status ?? 'aktif') === 'aktif';
     }
     
     /**
